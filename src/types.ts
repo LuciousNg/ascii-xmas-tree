@@ -1,4 +1,4 @@
-export type StateId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type StateId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type ColorThemeId = 0 | 1 | 2;
 
@@ -55,31 +55,25 @@ export const STATES_META: readonly StateMeta[] = [
     id: 5,
     name: 'Tuần lộc & Bão tuyết',
     gesture: 'Chụm 2 tay trái tim (🫶)',
-    description: 'Tuần lộc phát sáng phía trước cây & tăng mật độ tuyết',
+    description: 'Tuần lộc phát sáng phía trước cây & tăng tuyết rơi',
   },
   {
     id: 6,
-    name: 'Đêm tĩnh lặng',
-    gesture: 'Nắm chặt 1 bàn tay (✊)',
-    description: 'Dịu ánh sáng, xoay chậm & phủ tông xanh ngọc trầm',
-  },
-  {
-    id: 7,
     name: 'Mưa sao băng',
     gesture: 'Giơ 2 ngón chữ V (✌️)',
     description: 'Vệt sao băng lướt ngang trời & đèn nháy đuổi sóng',
   },
   {
-    id: 8,
+    id: 7,
     name: 'Đổi bảng màu',
     gesture: 'Chụm 5 đầu ngón tay',
     description: 'Chuyển bảng màu Classic ↔ Ice Cyan ↔ Warm Gold',
   },
   {
-    id: 9,
-    name: 'Cực quang & Lễ hội',
-    gesture: '2 tay đưa cao / mở rộng',
-    description: 'Dải cực quang gợn sóng & bão tuyết rực rỡ nhất',
+    id: 8,
+    name: 'Thả tuyết lấp lánh',
+    gesture: 'Đưa 1 tay lên cao rồi hạ/lắc nhẹ xuống',
+    description: 'Luồng tuyết ánh kim lấp lánh phủ rực rỡ quanh cây & tuần lộc',
   },
 ] as const;
 
@@ -92,8 +86,8 @@ export type ParticleGroup =
   | 'gifts'
   | 'reindeer'
   | 'meteors'
-  | 'aurora'
-  | 'snow';
+  | 'snow'
+  | 'sparkleSnow';
 
 export interface GlyphParticle {
   x: number;
@@ -119,8 +113,7 @@ export interface SceneProgress {
   lights: number;
   gifts: number;
   reindeer: number;
-  calm: number;
   meteors: number;
-  aurora: number;
+  sparkleSnow: number;
   snowIntensity: number;
 }

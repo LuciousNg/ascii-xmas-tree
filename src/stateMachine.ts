@@ -21,9 +21,8 @@ export class StateMachine {
     lights: 0,
     gifts: 0,
     reindeer: 0,
-    calm: 0,
     meteors: 0,
-    aurora: 0,
+    sparkleSnow: 0,
     snowIntensity: 0.06,
   };
 
@@ -32,7 +31,7 @@ export class StateMachine {
   }
 
   public getNextExpectedState(): StateId | null {
-    if (this.currentState >= 9) return null;
+    if (this.currentState >= 8) return null;
     return (this.currentState + 1) as StateId;
   }
 
@@ -50,11 +49,11 @@ export class StateMachine {
 
   public setState(id: StateId): void {
     if (this.currentState === id) {
-      if (id === 8) this.cycleTheme();
+      if (id === 7) this.cycleTheme();
       return;
     }
     this.currentState = id;
-    if (id === 8) {
+    if (id === 7) {
       this.cycleTheme();
     }
     for (const listener of this.stateListeners) {
@@ -64,7 +63,7 @@ export class StateMachine {
 
   /**
    * Strict sequential transition for hand gestures:
-   * Only advances current -> current + 1, never skips, never goes backward or to 0.
+   * Only advances current -> current + 1 up to 8; never skips, never goes backward or to 0.
    */
   public tryGestureAdvance(detected: StateId | null): boolean {
     if (detected === null) return false;
@@ -104,16 +103,13 @@ export class StateMachine {
     const targetLights = s >= 3 ? 1 : 0;
     const targetGifts = s >= 4 ? 1 : 0;
     const targetReindeer = s >= 5 ? 1 : 0;
-    const targetCalm = s === 6 ? 1 : 0;
-    const targetMeteors = s >= 7 ? 1 : 0;
-    const targetAurora = s >= 9 ? 1 : 0;
+    const targetMeteors = s >= 6 ? 1 : 0;
+    const targetSparkleSnow = s >= 8 ? 1 : 0;
 
     let targetSnow = 0.06;
     if (s === 0) targetSnow = 0.06;
     else if (s <= 4) targetSnow = 0.22;
-    else if (s === 5) targetSnow = 0.82;
-    else if (s === 6) targetSnow = 0.35;
-    else if (s <= 8) targetSnow = 0.65;
+    else if (s <= 7) targetSnow = 0.78;
     else targetSnow = 1.0;
 
     this.progress.idle = damp(this.progress.idle, targetIdle, 3.8, clampedDt);
@@ -122,9 +118,8 @@ export class StateMachine {
     this.progress.lights = damp(this.progress.lights, targetLights, 3.2, clampedDt);
     this.progress.gifts = damp(this.progress.gifts, targetGifts, 2.8, clampedDt);
     this.progress.reindeer = damp(this.progress.reindeer, targetReindeer, 2.4, clampedDt);
-    this.progress.calm = damp(this.progress.calm, targetCalm, 2.2, clampedDt);
     this.progress.meteors = damp(this.progress.meteors, targetMeteors, 3.0, clampedDt);
-    this.progress.aurora = damp(this.progress.aurora, targetAurora, 2.0, clampedDt);
-    this.progress.snowIntensity = damp(this.progress.snowIntensity, targetSnow, 2.0, clampedDt);
+    this.progress.sparkleSnow = damp(this.progress.sparkleSnow, targetSparkleSnow, 2.5, clampedDt);
+    this.progress.snowIntensity = damp(this.progress.snowIntensity, targetSnow, 2.2, clampedDt);
   }
 }

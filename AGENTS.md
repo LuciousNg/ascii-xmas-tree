@@ -22,19 +22,18 @@ Tài liệu này giúp bất kỳ AI coding agent nào tiếp nhận dự án đ
 
 ---
 
-## 3. Kịch bản 10 Trạng thái (0 → 9) & Luật tuần tự
+## 3. Kịch bản 9 Trạng thái (0 → 8) & Luật tuần tự
 - Mặc định khởi động ở **Trạng thái 0**.
-- **Luật cử chỉ tay tuần tự nghiêm ngặt:** Chỉ đi từng nấc `current -> current + 1` (giữ ~0.5s), không nhảy cóc, không lùi, không tự về `0` khi tay rời khung hình. Chỉ reset về `0` bằng phím `0` hoặc click `0` trên HUD. Phím `0–9` & `T` (đổi bảng màu) dùng tự do để debug.
+- **Luật cử chỉ tay tuần tự nghiêm ngặt:** Chỉ đi từng nấc `current -> current + 1` (giữ ~0.5s), không nhảy cóc, không lùi, không tự về `0` khi tay rời khung hình. Chỉ reset về `0` bằng phím `0` hoặc click `0` trên HUD. Phím `0–8` & `T` (đổi bảng màu) dùng tự do để debug.
   - `0`: Chờ khởi động (cụm ký tự nhịp thở chậm)
   - `1`: Mặt đất & Tuyết nhẹ (Xòe 1 bàn tay)
   - `2`: Dựng cây thông xoắn ốc (1 tay xòe + 1 tay giơ/xoay ngón trỏ)
   - `3`: Thắp đèn nháy đa sắc (Chụm ngón cái & trỏ 🫰)
   - `4`: Hộp quà quanh gốc (Xòe cả 2 bàn tay)
   - `5`: Tuần lộc & Bão tuyết (Chụm 2 tay trái tim 🫶)
-  - `6`: Đêm tĩnh lặng (Nắm chặt 1 bàn tay ✊)
-  - `7`: Mưa sao băng (Giơ 2 ngón chữ V ✌️)
-  - `8`: Đổi bảng màu (Chụm 5 đầu ngón tay — hoặc phím `T`)
-  - `9`: Cực quang & Lễ hội (2 tay đưa cao / mở rộng)
+  - `6`: Mưa sao băng (Giơ 2 ngón chữ V ✌️)
+  - `7`: Đổi bảng màu (Chụm 5 đầu ngón tay — hoặc phím `T`)
+  - `8`: Thả tuyết lấp lánh (1 tay đưa lên cao rồi hạ/lắc nhẹ xuống)
 
 ---
 
@@ -56,9 +55,8 @@ src/
 │   ├── lightsLayer.ts          # Trạng thái 3: Đèn nháy đa sắc dọc tán cây
 │   ├── giftsLayer.ts           # Trạng thái 4: 5 hộp quà 3D thắt nơ quanh gốc cây
 │   ├── reindeerLayer.ts        # Trạng thái 5: Tuần lộc 3D phát sáng (kèm mũi đỏ Rudolph)
-│   ├── meteorsLayer.ts         # Trạng thái 7: Hệ thống sao băng lướt ngang trời
-│   ├── auroraLayer.ts          # Trạng thái 9: Dải cực quang 3D gợn sóng
-│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D
+│   ├── meteorsLayer.ts         # Trạng thái 6: Hệ thống sao băng lướt ngang trời
+│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D & luồng tuyết lấp lánh (Trạng thái 8)
 └── audio/
     └── audioController.ts      # [M3] Nhạc nền Giáng sinh & nút bật/tắt tiếng
 ```

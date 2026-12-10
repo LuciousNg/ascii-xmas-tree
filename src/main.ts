@@ -84,7 +84,7 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
     descEl.textContent = meta.description;
     nextHintEl.textContent = nextMeta
       ? `Chờ cử chỉ ${nextMeta.id}: ${nextMeta.gesture}`
-      : 'Hoàn tất 9/9! Bấm phím 0 hoặc chọn 0 để reset';
+      : 'Hoàn tất 8/8! Bấm phím 0 hoặc chọn 0 để reset';
 
     for (const [id, btn] of buttons.entries()) {
       btn.classList.toggle('is-active', id === activeId);
@@ -142,11 +142,11 @@ function bootstrap(): void {
       holdFillEl.style.width = '0%';
     } else if (latestStatus.state === 'error') {
       liveStatusEl.classList.add('is-error');
-      liveStatusEl.textContent = `Camera: ${latestStatus.message} (Phím 0–9)`;
+      liveStatusEl.textContent = `Camera: ${latestStatus.message} (Phím 0–8)`;
       holdFillEl.style.width = '0%';
     } else {
       liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = 'Camera: Đã tắt | Dùng phím 0–9';
+      liveStatusEl.textContent = 'Camera: Đã tắt | Dùng phím 0–8';
       holdFillEl.style.width = '0%';
     }
   };
@@ -213,7 +213,7 @@ function bootstrap(): void {
     });
   });
 
-  // Auto-request webcam on startup (falls back gracefully to keyboard 0-9 on error/denial)
+  // Auto-request webcam on startup (falls back gracefully to keyboard 0-8 on error/denial)
   void handTracker.start();
 
   let lastTime = performance.now();

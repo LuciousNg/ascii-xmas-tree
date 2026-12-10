@@ -13,7 +13,7 @@ export class KeyboardController {
         return;
       }
 
-      if (/^[0-9]$/.test(e.key)) {
+      if (/^[0-8]$/.test(e.key)) {
         stateMachine.setState(Number(e.key) as StateId);
       }
     };

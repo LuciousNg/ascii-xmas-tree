@@ -1,4 +1,3 @@
-import { createAuroraParticles } from './scenes/auroraLayer';
 import { createGiftsParticles } from './scenes/giftsLayer';
 import { createGroundParticles } from './scenes/groundLayer';
 import { createIdleParticles } from './scenes/idleLayer';
@@ -60,7 +59,6 @@ export class AsciiRenderer {
   private readonly lightsParticles: GlyphParticle[];
   private readonly giftsParticles: GlyphParticle[];
   private readonly reindeerParticles: GlyphParticle[];
-  private readonly auroraParticles: GlyphParticle[];
   private readonly meteorSystem: MeteorSystem;
   private readonly snowSystem: SnowSystem;
 
@@ -86,9 +84,8 @@ export class AsciiRenderer {
     this.lightsParticles = createLightsParticles();
     this.giftsParticles = createGiftsParticles();
     this.reindeerParticles = createReindeerParticles();
-    this.auroraParticles = createAuroraParticles();
     this.meteorSystem = new MeteorSystem(7);
-    this.snowSystem = new SnowSystem(300);
+    this.snowSystem = new SnowSystem(280, 210);
 
     this.handleResize = () => this.resize();
     this.resize();
@@ -108,13 +105,10 @@ export class AsciiRenderer {
 
   public render(dt: number, progress: Readonly<SceneProgress>, theme: ColorThemeId): void {
     this.elapsed += dt;
+    this.mainRotY += dt * 0.42;
+    this.groundRotY += dt * 0.16;
 
-    // Calm mode (State 6) slows rotation smoothly without snapping
-    const calmFactor = 1 - 0.65 * progress.calm;
-    this.mainRotY += dt * 0.42 * calmFactor;
-    this.groundRotY += dt * 0.16 * calmFactor;
-
-    this.snowSystem.update(dt, this.elapsed, progress.snowIntensity);
+    this.snowSystem.update(dt, this.elapsed, progress.snowIntensity, progress.sparkleSnow);
     this.meteorSystem.update(dt, progress.meteors > 0.02);
 
     const ctx = this.ctx;
@@ -131,12 +125,9 @@ export class AsciiRenderer {
     const cy = this.height * 0.52;
     const minDim = Math.min(this.width, this.height);
     const bgGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, minDim * 0.55);
-    if (progress.aurora > 0.25) {
-      bgGlow.addColorStop(0, 'rgba(52, 211, 153, 0.11)');
-      bgGlow.addColorStop(0.5, 'rgba(139, 92, 246, 0.06)');
-    } else if (progress.calm > 0.3) {
-      bgGlow.addColorStop(0, 'rgba(20, 184, 166, 0.06)');
-      bgGlow.addColorStop(0.5, 'rgba(15, 23, 42, 0.03)');
+    if (progress.sparkleSnow > 0.25) {
+      bgGlow.addColorStop(0, 'rgba(186, 230, 253, 0.12)');
+      bgGlow.addColorStop(0.5, 'rgba(16, 185, 129, 0.06)');
     } else {
       bgGlow.addColorStop(
         0,
@@ -168,13 +159,10 @@ export class AsciiRenderer {
     if (progress.reindeer > 0.01) {
       for (const p of this.reindeerParticles) this.activePool.push(p);
     }
-    if (progress.aurora > 0.01) {
-      for (const p of this.auroraParticles) this.activePool.push(p);
-    }
     if (progress.meteors > 0.01) {
       this.meteorSystem.appendParticles(this.activePool, smoothstep(progress.meteors));
     }
-    this.snowSystem.appendActive(this.activePool, progress.snowIntensity);
+    this.snowSystem.appendActive(this.activePool, progress.snowIntensity, progress.sparkleSnow);
 
     // Camera & rotation parameters
     const sceneScale = Math.max(0.65, Math.min(1.35, minDim / 680));
@@ -187,8 +175,6 @@ export class AsciiRenderer {
     const treePalette = THEME_TREE_COLORS[theme];
     const lightPalette = THEME_LIGHT_PALETTES[theme];
     const starColor = THEME_STAR_COLORS[theme];
-    const calmDim = 1 - 0.34 * progress.calm;
-    const calmGlowDim = 1 - 0.55 * progress.calm;
 
     this.projectedPool.length = 0;
 
@@ -208,9 +194,6 @@ export class AsciiRenderer {
         size *= 0.92 + 0.14 * breath;
       } else if (p.group === 'ground') {
         alpha *= smoothstep(progress.ground) * (0.85 + 0.15 * Math.sin(this.elapsed * 2 + p.phase));
-        if (progress.calm > 0.45) {
-          color = '#2dd4bf';
-        }
       } else if (p.group === 'tree') {
         const t = p.t ?? 0;
         const reveal = Math.max(0, Math.min(1, (progress.tree - t * 0.65) / 0.35));
@@ -225,7 +208,7 @@ export class AsciiRenderer {
         y -= (1 - reveal) * 24;
         alpha *= reveal;
         if (color !== '#b45309') {
-          color = progress.calm > 0.45 ? '#14b8a6' : treePalette[i % treePalette.length];
+          color = treePalette[i % treePalette.length];
         }
       } else if (p.group === 'star') {
         const starReveal = Math.max(0, Math.min(1, (progress.tree - 0.68) / 0.32));
@@ -233,7 +216,7 @@ export class AsciiRenderer {
         const pulse = 0.88 + 0.22 * Math.sin(this.elapsed * 4 + p.phase);
         size *= starReveal * pulse;
         alpha *= starReveal;
-        color = progress.calm > 0.45 ? '#5eead4' : starColor;
+        color = starColor;
       } else if (p.group === 'lights') {
         const l = smoothstep(progress.lights);
         const baseTwinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.8 + p.phase));
@@ -242,10 +225,7 @@ export class AsciiRenderer {
         alpha *= l * twinkle;
         size *= (0.7 + 0.3 * l) * (0.85 + 0.3 * twinkle);
         glow *= l * twinkle;
-        color =
-          progress.calm > 0.45
-            ? '#2dd4bf'
-            : lightPalette[(p.paletteIndex ?? 0) % lightPalette.length];
+        color = lightPalette[(p.paletteIndex ?? 0) % lightPalette.length];
       } else if (p.group === 'gifts') {
         const g = smoothstep(progress.gifts);
         y -= (1 - g) * 20;
@@ -256,33 +236,26 @@ export class AsciiRenderer {
         y += Math.sin(this.elapsed * 2.2 + p.phase * 0.2) * 1.2 - (1 - r) * 16;
         alpha *= r;
         size *= 0.72 + 0.28 * r;
-      } else if (p.group === 'aurora') {
-        const a = smoothstep(progress.aurora);
-        const wave = Math.sin(this.elapsed * 1.9 + p.phase) * 16;
-        y += wave;
-        z += Math.cos(this.elapsed * 1.4 + p.phase) * 14;
-        alpha *= a * (0.65 + 0.35 * Math.sin(this.elapsed * 2.4 + p.phase));
       } else if (p.group === 'snow') {
         alpha *= 0.45 + 0.55 * progress.snowIntensity;
-      }
-
-      // Apply calm mode dimming (State 6)
-      if (p.group !== 'snow' && p.group !== 'idle') {
-        alpha *= calmDim;
-        glow *= calmGlowDim;
+      } else if (p.group === 'sparkleSnow') {
+        const sp = smoothstep(progress.sparkleSnow);
+        const shimmer = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.elapsed * 8.5 + p.phase));
+        alpha *= sp * shimmer;
+        size *= 0.85 + 0.35 * shimmer;
+        glow *= sp * shimmer;
       }
 
       if (alpha <= 0.02) continue;
 
-      // Rotate around Y (aurora & meteors stay anchored in sky behind the tree)
       let rx = x;
       let rz1 = z;
-      if (p.group !== 'aurora' && p.group !== 'meteors') {
+      if (p.group !== 'meteors') {
         const rotY =
           p.group === 'ground'
             ? this.groundRotY
-            : p.group === 'snow' || p.group === 'idle'
-              ? this.mainRotY * 0.22
+            : p.group === 'snow' || p.group === 'idle' || p.group === 'sparkleSnow'
+              ? this.mainRotY * 0.25
               : this.mainRotY;
         const cosY = Math.cos(rotY);
         const sinY = Math.sin(rotY);
@@ -290,7 +263,6 @@ export class AsciiRenderer {
         rz1 = x * sinY + z * cosY;
       }
 
-      // Tilt around X (camera elevation)
       const ry = y * cosTilt - rz1 * sinTilt;
       const rz = y * sinTilt + rz1 * cosTilt;
 
