@@ -14,15 +14,21 @@ export class StateMachine {
   private stateListeners = new Set<StateListener>();
   private themeListeners = new Set<ThemeListener>();
 
+  // One-shot star flash tracking when ornaments reach the top in State 3+
+  private starFlashTriggered = false;
+  private starFlashAge = 0;
+
   private progress: SceneProgress = {
     idle: 1,
     ground: 0,
     tree: 0,
+    sparseLights: 0,
     lights: 0,
+    starFlash: 0,
     gifts: 0,
     reindeer: 0,
     meteors: 0,
-    sparkleSnow: 0,
+    aurora: 0,
     snowIntensity: 0.06,
   };
 
@@ -52,6 +58,13 @@ export class StateMachine {
       if (id === 7) this.cycleTheme();
       return;
     }
+
+    if (id < 3) {
+      this.starFlashTriggered = false;
+      this.starFlashAge = 0;
+      this.progress.starFlash = 0;
+    }
+
     this.currentState = id;
     if (id === 7) {
       this.cycleTheme();
@@ -100,26 +113,52 @@ export class StateMachine {
     const targetIdle = s === 0 ? 1 : 0;
     const targetGround = s >= 1 ? 1 : 0;
     const targetTree = s >= 2 ? 1 : 0;
+    const targetSparseLights = s === 2 ? 1 : 0;
     const targetLights = s >= 3 ? 1 : 0;
     const targetGifts = s >= 4 ? 1 : 0;
+    const targetAurora = s >= 4 ? 1 : 0;
     const targetReindeer = s >= 5 ? 1 : 0;
     const targetMeteors = s >= 6 ? 1 : 0;
-    const targetSparkleSnow = s >= 8 ? 1 : 0;
 
     let targetSnow = 0.06;
     if (s === 0) targetSnow = 0.06;
     else if (s <= 4) targetSnow = 0.22;
-    else if (s <= 7) targetSnow = 0.78;
-    else targetSnow = 1.0;
+    else targetSnow = 0.78;
 
     this.progress.idle = damp(this.progress.idle, targetIdle, 3.8, clampedDt);
     this.progress.ground = damp(this.progress.ground, targetGround, 4.2, clampedDt);
     this.progress.tree = damp(this.progress.tree, targetTree, 2.2, clampedDt);
-    this.progress.lights = damp(this.progress.lights, targetLights, 3.2, clampedDt);
+    this.progress.sparseLights = damp(this.progress.sparseLights, targetSparseLights, 3.0, clampedDt);
+
+    // Deliberate bottom-up climb for State 3 lights
+    if (s >= 3) {
+      this.progress.lights = Math.min(1, this.progress.lights + clampedDt * 0.65);
+    } else {
+      this.progress.lights = damp(this.progress.lights, targetLights, 3.2, clampedDt);
+    }
+
+    // Trigger 1-shot star flash once lights reach the tree peak
+    if (s >= 3 && !this.starFlashTriggered && this.progress.lights >= 0.88) {
+      this.starFlashTriggered = true;
+      this.starFlashAge = 0.001;
+    }
+
+    if (this.starFlashAge > 0) {
+      this.starFlashAge += clampedDt;
+      const duration = 0.65;
+      if (this.starFlashAge >= duration) {
+        this.progress.starFlash = 0;
+      } else {
+        // Fast rise, smooth decay (single pulse)
+        const norm = this.starFlashAge / duration;
+        this.progress.starFlash = Math.sin(Math.pow(norm, 0.55) * Math.PI);
+      }
+    }
+
     this.progress.gifts = damp(this.progress.gifts, targetGifts, 2.8, clampedDt);
+    this.progress.aurora = damp(this.progress.aurora, targetAurora, 2.0, clampedDt);
     this.progress.reindeer = damp(this.progress.reindeer, targetReindeer, 2.4, clampedDt);
     this.progress.meteors = damp(this.progress.meteors, targetMeteors, 3.0, clampedDt);
-    this.progress.sparkleSnow = damp(this.progress.sparkleSnow, targetSparkleSnow, 2.5, clampedDt);
     this.progress.snowIntensity = damp(this.progress.snowIntensity, targetSnow, 2.2, clampedDt);
   }
 }

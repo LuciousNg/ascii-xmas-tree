@@ -1,3 +1,5 @@
+import { Point2D } from './gestureRecognizer';
+import { createAuroraParticles } from './scenes/auroraLayer';
 import { createGiftsParticles } from './scenes/giftsLayer';
 import { createGroundParticles } from './scenes/groundLayer';
 import { createIdleParticles } from './scenes/idleLayer';
@@ -17,6 +19,11 @@ interface ProjectedParticle {
   char: string;
   color: string;
   glow: number;
+}
+
+export interface SprinkleInput {
+  emitting: boolean;
+  pointer: Point2D | null;
 }
 
 const BG_COLOR = '#07090d';
@@ -59,6 +66,7 @@ export class AsciiRenderer {
   private readonly lightsParticles: GlyphParticle[];
   private readonly giftsParticles: GlyphParticle[];
   private readonly reindeerParticles: GlyphParticle[];
+  private readonly auroraParticles: GlyphParticle[];
   private readonly meteorSystem: MeteorSystem;
   private readonly snowSystem: SnowSystem;
 
@@ -84,8 +92,9 @@ export class AsciiRenderer {
     this.lightsParticles = createLightsParticles();
     this.giftsParticles = createGiftsParticles();
     this.reindeerParticles = createReindeerParticles();
+    this.auroraParticles = createAuroraParticles();
     this.meteorSystem = new MeteorSystem(7);
-    this.snowSystem = new SnowSystem(280, 210);
+    this.snowSystem = new SnowSystem(280);
 
     this.handleResize = () => this.resize();
     this.resize();
@@ -103,12 +112,25 @@ export class AsciiRenderer {
     this.canvas.style.height = `${this.height}px`;
   }
 
-  public render(dt: number, progress: Readonly<SceneProgress>, theme: ColorThemeId): void {
+  public render(
+    dt: number,
+    progress: Readonly<SceneProgress>,
+    theme: ColorThemeId,
+    sprinkle: SprinkleInput
+  ): void {
     this.elapsed += dt;
     this.mainRotY += dt * 0.42;
     this.groundRotY += dt * 0.16;
 
-    this.snowSystem.update(dt, this.elapsed, progress.snowIntensity, progress.sparkleSnow);
+    this.snowSystem.update(dt, this.elapsed, progress.snowIntensity);
+    this.snowSystem.updateFingerSnow(
+      dt,
+      this.elapsed,
+      this.width,
+      this.height,
+      sprinkle.emitting,
+      sprinkle.pointer
+    );
     this.meteorSystem.update(dt, progress.meteors > 0.02);
 
     const ctx = this.ctx;
@@ -125,9 +147,9 @@ export class AsciiRenderer {
     const cy = this.height * 0.52;
     const minDim = Math.min(this.width, this.height);
     const bgGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, minDim * 0.55);
-    if (progress.sparkleSnow > 0.25) {
-      bgGlow.addColorStop(0, 'rgba(186, 230, 253, 0.12)');
-      bgGlow.addColorStop(0.5, 'rgba(16, 185, 129, 0.06)');
+    if (progress.aurora > 0.25) {
+      bgGlow.addColorStop(0, 'rgba(52, 211, 153, 0.1)');
+      bgGlow.addColorStop(0.5, 'rgba(139, 92, 246, 0.05)');
     } else {
       bgGlow.addColorStop(
         0,
@@ -150,7 +172,7 @@ export class AsciiRenderer {
     if (progress.tree > 0.01) {
       for (const p of this.treeParticles) this.activePool.push(p);
     }
-    if (progress.lights > 0.01) {
+    if (progress.lights > 0.01 || progress.sparseLights > 0.01) {
       for (const p of this.lightsParticles) this.activePool.push(p);
     }
     if (progress.gifts > 0.01) {
@@ -159,10 +181,13 @@ export class AsciiRenderer {
     if (progress.reindeer > 0.01) {
       for (const p of this.reindeerParticles) this.activePool.push(p);
     }
+    if (progress.aurora > 0.01) {
+      for (const p of this.auroraParticles) this.activePool.push(p);
+    }
     if (progress.meteors > 0.01) {
       this.meteorSystem.appendParticles(this.activePool, smoothstep(progress.meteors));
     }
-    this.snowSystem.appendActive(this.activePool, progress.snowIntensity, progress.sparkleSnow);
+    this.snowSystem.appendActive(this.activePool, progress.snowIntensity);
 
     // Camera & rotation parameters
     const sceneScale = Math.max(0.65, Math.min(1.35, minDim / 680));
@@ -213,17 +238,27 @@ export class AsciiRenderer {
       } else if (p.group === 'star') {
         const starReveal = Math.max(0, Math.min(1, (progress.tree - 0.68) / 0.32));
         if (starReveal <= 0.01) continue;
-        const pulse = 0.88 + 0.22 * Math.sin(this.elapsed * 4 + p.phase);
-        size *= starReveal * pulse;
-        alpha *= starReveal;
-        color = starColor;
+        // One-shot flash burst when ornaments reach the top in State 3, then steady normal light
+        const flash = progress.starFlash;
+        size *= starReveal * (1 + flash * 0.72);
+        alpha *= starReveal * Math.min(1, 0.88 + flash * 0.2);
+        glow = Math.min(1, 0.5 + flash * 0.5);
+        color = flash > 0.25 ? '#ffffff' : starColor;
       } else if (p.group === 'lights') {
-        const l = smoothstep(progress.lights);
-        const baseTwinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.8 + p.phase));
-        const waveChase = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(this.elapsed * 7.2 - (p.t ?? 0) * 10));
+        const t = p.t ?? 0;
+        const isSparseOrnament = (p.paletteIndex ?? 0) === 0 || (p.paletteIndex ?? 0) === 3;
+        const sparseLevel = isSparseOrnament ? progress.sparseLights * 0.78 : 0;
+        const climbLevel =
+          progress.lights > 0.01 ? smoothstep((progress.lights - t * 0.78) / 0.22) : 0;
+        const l = Math.max(sparseLevel, climbLevel);
+        if (l <= 0.02) continue;
+
+        const baseTwinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.5 + p.phase));
+        const waveChase = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(this.elapsed * 7.2 - t * 10));
         const twinkle = baseTwinkle * (1 - progress.meteors) + waveChase * progress.meteors;
+
         alpha *= l * twinkle;
-        size *= (0.7 + 0.3 * l) * (0.85 + 0.3 * twinkle);
+        size *= (0.72 + 0.28 * l) * (0.85 + 0.28 * twinkle);
         glow *= l * twinkle;
         color = lightPalette[(p.paletteIndex ?? 0) % lightPalette.length];
       } else if (p.group === 'gifts') {
@@ -236,25 +271,24 @@ export class AsciiRenderer {
         y += Math.sin(this.elapsed * 2.2 + p.phase * 0.2) * 1.2 - (1 - r) * 16;
         alpha *= r;
         size *= 0.72 + 0.28 * r;
+      } else if (p.group === 'aurora') {
+        const a = smoothstep(progress.aurora);
+        y += Math.sin(this.elapsed * 1.9 + p.phase) * 16;
+        z += Math.cos(this.elapsed * 1.4 + p.phase) * 14;
+        alpha *= a * (0.62 + 0.38 * Math.sin(this.elapsed * 2.4 + p.phase));
       } else if (p.group === 'snow') {
         alpha *= 0.45 + 0.55 * progress.snowIntensity;
-      } else if (p.group === 'sparkleSnow') {
-        const sp = smoothstep(progress.sparkleSnow);
-        const shimmer = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.elapsed * 8.5 + p.phase));
-        alpha *= sp * shimmer;
-        size *= 0.85 + 0.35 * shimmer;
-        glow *= sp * shimmer;
       }
 
       if (alpha <= 0.02) continue;
 
       let rx = x;
       let rz1 = z;
-      if (p.group !== 'meteors') {
+      if (p.group !== 'meteors' && p.group !== 'aurora') {
         const rotY =
           p.group === 'ground'
             ? this.groundRotY
-            : p.group === 'snow' || p.group === 'idle' || p.group === 'sparkleSnow'
+            : p.group === 'snow' || p.group === 'idle'
               ? this.mainRotY * 0.25
               : this.mainRotY;
         const cosY = Math.cos(rotY);
@@ -317,6 +351,9 @@ export class AsciiRenderer {
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+
+    // Render finger-tracked delicate snow in screen space on top
+    this.snowSystem.renderFingerSnow(ctx, this.elapsed, this.height);
   }
 
   public destroy(): void {

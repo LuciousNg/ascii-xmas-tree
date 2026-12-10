@@ -56,7 +56,8 @@ src/
 │   ├── giftsLayer.ts           # Trạng thái 4: 5 hộp quà 3D thắt nơ quanh gốc cây
 │   ├── reindeerLayer.ts        # Trạng thái 5: Tuần lộc 3D phát sáng (kèm mũi đỏ Rudolph)
 │   ├── meteorsLayer.ts         # Trạng thái 6: Hệ thống sao băng lướt ngang trời
-│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D & luồng tuyết lấp lánh (Trạng thái 8)
+│   ├── auroraLayer.ts          # Dải cực quang 3D gợn sóng (từ Trạng thái 4+)
+│   └── snowSystem.ts           # Hệ thống tuyết 3D & tuyết dịu nhẹ thả theo tọa độ ngón tay (Trạng thái 8)
 └── audio/
     └── audioController.ts      # [M3] Nhạc nền Giáng sinh & nút bật/tắt tiếng
 ```

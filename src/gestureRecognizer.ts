@@ -1,9 +1,16 @@
 import { NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { StateId } from './types';
 
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
 export interface GestureResult {
   state: StateId | null;
   label: string;
+  /** Mirrored normalized fingertip coordinate (0..1) when 1 hand is sprinkling snow */
+  sprinklePointer: Point2D | null;
 }
 
 export interface StabilizedGestureResult {
@@ -11,11 +18,7 @@ export interface StabilizedGestureResult {
   confirmedState: StateId | null;
   label: string;
   holdProgress: number; // 0..1
-}
-
-interface Point2D {
-  x: number;
-  y: number;
+  sprinklePointer: Point2D | null;
 }
 
 interface FingerStates {
@@ -104,6 +107,15 @@ function isIndexPointing(lm: NormalizedLandmark[], palmSize: number, f: FingerSt
   return f.index && !f.middle && !f.ring && !f.pinky && pinchDist >= 0.42;
 }
 
+function getMirroredSprinklePointer(lm: NormalizedLandmark[]): Point2D {
+  const rawX = (lm[8].x + lm[12].x) * 0.5;
+  const rawY = (lm[8].y + lm[12].y) * 0.5;
+  return {
+    x: Math.max(0, Math.min(1, 1 - rawX)),
+    y: Math.max(0, Math.min(1, rawY)),
+  };
+}
+
 export class GestureRecognizer {
   private readonly singleHandHistory: Point2D[] = [];
   private readonly maxHistory = 30;
@@ -115,7 +127,7 @@ export class GestureRecognizer {
   public recognize(hands: NormalizedLandmark[][]): GestureResult {
     if (hands.length === 0) {
       this.resetHistory();
-      return { state: null, label: 'Không thấy tay' };
+      return { state: null, label: 'Không thấy tay', sprinklePointer: null };
     }
 
     if (hands.length >= 2) {
@@ -132,7 +144,7 @@ export class GestureRecognizer {
       const avgIndexY = (h1[8].y + h2[8].y) / 2;
       const avgThumbY = (h1[4].y + h2[4].y) / 2;
       if (indexDist < 0.78 && thumbDist < 0.78 && avgIndexY < avgThumbY - 0.015) {
-        return { state: 5, label: 'Chụm 2 tay trái tim (🫶)' };
+        return { state: 5, label: 'Chụm 2 tay trái tim (🫶)', sprinklePointer: null };
       }
 
       const f1 = analyzeFingers(h1, palm1);
@@ -144,13 +156,13 @@ export class GestureRecognizer {
 
       // State 2: One open hand + one index-pointing hand
       if ((h1Open && h2Point) || (h2Open && h1Point)) {
-        return { state: 2, label: '1 tay xòe + 1 tay giơ ngón trỏ' };
+        return { state: 2, label: '1 tay xòe + 1 tay giơ ngón trỏ', sprinklePointer: null };
       }
 
       // State 4: Both hands open
       const handsSeparation = dist2D(h1[9], h2[9]) / avgPalm;
       if (h1Open && h2Open && handsSeparation > 1.0) {
-        return { state: 4, label: 'Xòe cả 2 bàn tay' };
+        return { state: 4, label: 'Xòe cả 2 bàn tay', sprinklePointer: null };
       }
 
       // Fallback if one hand is clearly doing a single-hand gesture (3, 6, 7)
@@ -159,7 +171,7 @@ export class GestureRecognizer {
       const single2 = this.classifyStaticSingleHand(h2);
       if (single2.state !== null && single2.state !== 1) return single2;
 
-      return { state: null, label: 'Chưa khớp cử chỉ 2 tay' };
+      return { state: null, label: 'Chưa khớp cử chỉ 2 tay', sprinklePointer: null };
     }
 
     // Single-hand gestures (1, 3, 6, 7, 8)
@@ -174,14 +186,20 @@ export class GestureRecognizer {
       return staticResult;
     }
 
-    // State 8: Raise 1 hand up then lower/sprinkle downward
     const palmSize = getPalmSize(lm);
     const f = analyzeFingers(lm, palmSize);
+    const sprinklePointer = f.total >= 3 ? getMirroredSprinklePointer(lm) : null;
+
+    // State 8: Raise 1 hand up then lower/sprinkle downward
     if (f.total >= 3 && this.isSprinkleSnowMotion()) {
-      return { state: 8, label: 'Thả tuyết lấp lánh (hạ/lắc tay)' };
+      return {
+        state: 8,
+        label: 'Thả tuyết lấp lánh (theo ngón tay)',
+        sprinklePointer,
+      };
     }
 
-    return staticResult;
+    return { ...staticResult, sprinklePointer };
   }
 
   private classifyStaticSingleHand(lm: NormalizedLandmark[]): GestureResult {
@@ -189,19 +207,19 @@ export class GestureRecognizer {
     const f = analyzeFingers(lm, palmSize);
 
     if (isFiveFingerPinch(lm, palmSize)) {
-      return { state: 7, label: 'Chụm 5 đầu ngón tay' };
+      return { state: 7, label: 'Chụm 5 đầu ngón tay', sprinklePointer: null };
     }
     if (isFingerHeart(lm, palmSize, f)) {
-      return { state: 3, label: 'Chụm ngón cái & trỏ (🫰)' };
+      return { state: 3, label: 'Chụm ngón cái & trỏ (🫰)', sprinklePointer: null };
     }
     if (isVictorySign(lm, palmSize, f)) {
-      return { state: 6, label: 'Giơ 2 ngón chữ V (✌️)' };
+      return { state: 6, label: 'Giơ 2 ngón chữ V (✌️)', sprinklePointer: null };
     }
     if (isOpenHand(lm, palmSize, f)) {
-      return { state: 1, label: 'Xòe 1 bàn tay' };
+      return { state: 1, label: 'Xòe 1 bàn tay', sprinklePointer: getMirroredSprinklePointer(lm) };
     }
 
-    return { state: null, label: 'Chưa nhận diện cử chỉ' };
+    return { state: null, label: 'Chưa nhận diện cử chỉ', sprinklePointer: null };
   }
 
   private isSprinkleSnowMotion(): boolean {
@@ -265,6 +283,7 @@ export class GestureStabilizer {
         confirmedState: null,
         label: raw.label,
         holdProgress: progress,
+        sprinklePointer: raw.sprinklePointer,
       };
     }
 
@@ -277,6 +296,7 @@ export class GestureStabilizer {
         confirmedState: null,
         label: raw.label,
         holdProgress: 0,
+        sprinklePointer: raw.sprinklePointer,
       };
     }
 
@@ -289,6 +309,7 @@ export class GestureStabilizer {
       confirmedState: holdProgress >= 1 ? expectedState : null,
       label: raw.label,
       holdProgress,
+      sprinklePointer: raw.sprinklePointer,
     };
   }
 }

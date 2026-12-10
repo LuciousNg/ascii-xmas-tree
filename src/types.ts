@@ -86,8 +86,8 @@ export type ParticleGroup =
   | 'gifts'
   | 'reindeer'
   | 'meteors'
-  | 'snow'
-  | 'sparkleSnow';
+  | 'aurora'
+  | 'snow';
 
 export interface GlyphParticle {
   x: number;
@@ -110,10 +110,12 @@ export interface SceneProgress {
   idle: number;
   ground: number;
   tree: number;
+  sparseLights: number;
   lights: number;
+  starFlash: number;
   gifts: number;
   reindeer: number;
   meteors: number;
-  sparkleSnow: number;
+  aurora: number;
   snowIntensity: number;
 }

@@ -1,7 +1,7 @@
 import './style.css';
 import { AsciiRenderer } from './asciiRenderer';
 import { AudioController } from './audio/audioController';
-import { GestureRecognizer, GestureStabilizer } from './gestureRecognizer';
+import { GestureRecognizer, GestureStabilizer, Point2D } from './gestureRecognizer';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
@@ -130,6 +130,8 @@ function bootstrap(): void {
   let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Đã tắt', handCount: 0 };
   let latestGestureLabel = 'Không thấy tay';
   let latestHoldProgress = 0;
+  let handSprinklePointer: Point2D | null = null;
+  let mouseSprinklePointer: Point2D | null = null;
 
   const updateLiveStatusLine = () => {
     if (latestStatus.state === 'running') {
@@ -167,6 +169,7 @@ function bootstrap(): void {
 
       latestGestureLabel = stabilized.label;
       latestHoldProgress = stabilized.holdProgress;
+      handSprinklePointer = stabilized.sprinklePointer;
 
       if (stabilized.confirmedState !== null) {
         stateMachine.tryGestureAdvance(stabilized.confirmedState);
@@ -193,6 +196,7 @@ function bootstrap(): void {
         gestureStabilizer.reset();
         latestGestureLabel = 'Không thấy tay';
         latestHoldProgress = 0;
+        handSprinklePointer = null;
       }
       updateLiveStatusLine();
     },
@@ -213,6 +217,17 @@ function bootstrap(): void {
     });
   });
 
+  // Optional mouse pointer fallback for testing State 8 when camera is off
+  canvas.addEventListener('pointermove', (e) => {
+    mouseSprinklePointer = {
+      x: e.clientX / Math.max(1, window.innerWidth),
+      y: e.clientY / Math.max(1, window.innerHeight),
+    };
+  });
+  canvas.addEventListener('pointerleave', () => {
+    mouseSprinklePointer = null;
+  });
+
   // Auto-request webcam on startup (falls back gracefully to keyboard 0-8 on error/denial)
   void handTracker.start();
 
@@ -224,7 +239,15 @@ function bootstrap(): void {
     lastTime = now;
 
     stateMachine.update(dt);
-    renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme());
+
+    const activePointer =
+      latestStatus.state === 'running' ? handSprinklePointer : mouseSprinklePointer;
+    const emittingSnow = stateMachine.getState() === 8 && activePointer !== null;
+
+    renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), {
+      emitting: emittingSnow,
+      pointer: activePointer,
+    });
 
     rafId = requestAnimationFrame(tick);
   };
