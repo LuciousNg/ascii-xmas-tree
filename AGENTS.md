@@ -37,29 +37,22 @@ Các trạng thái chuyển đổi mượt mà theo hướng nội suy (interpol
 src/
 ├── main.ts                     # Điểm khởi chạy: gắn Canvas, HUD, StateMachine và Controller
 ├── style.css                   # Style toàn màn hình nền #07090d, HUD tối giản
-├── core/
-│   ├── types.ts                # Kiểu dữ liệu dùng chung (Vec3, GlyphParticle, SceneStateId, ...)
-│   ├── stateMachine.ts         # Quản lý 5 trạng thái + nội suy mượt (lerp/damping)
-│   └── loop.ts                 # Vòng lặp requestAnimationFrame + deltaTime & FPS
-├── math/
-│   └── projection.ts           # Phép xoay 3D, chiếu phối cảnh 3D -> 2D, easing/lerp
-├── renderer/
-│   └── asciiRenderer.ts        # HTML5 Canvas 2D renderer: Z-sorting, glow, vẽ glyph
+├── types.ts                    # Kiểu dữ liệu dùng chung (StateId, StateMeta, GlyphParticle, SceneProgress)
+├── stateMachine.ts             # Quản lý 5 trạng thái + nội suy mượt (exponential damping)
+├── asciiRenderer.ts            # HTML5 Canvas 2D renderer: chiếu phối cảnh 3D->2D, Z-sorting, additive glow
+├── inputKeyboard.ts            # [M1] Điều khiển chuyển trạng thái bằng phím 1-5
 ├── scenes/
 │   ├── groundLayer.ts          # Trạng thái 1: Đĩa mặt đất đồng tâm
 │   ├── treeLayer.ts            # Trạng thái 2: Cây thông xoắn ốc 3D + ngôi sao đỉnh
 │   ├── lightsLayer.ts          # Trạng thái 3: Đèn nháy đa sắc dọc tán cây
-│   ├── giftsLayer.ts           # Trạng thái 4: Hộp quà 3D quanh gốc cây
-│   ├── reindeerLayer.ts        # Trạng thái 5: Tuần lộc phát sáng
-│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D
+│   ├── giftsLayer.ts           # Trạng thái 4: 5 hộp quà 3D thắt nơ quanh gốc cây
+│   ├── reindeerLayer.ts        # Trạng thái 5: Tuần lộc 3D phát sáng (kèm mũi đỏ Rudolph)
+│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D (mật độ & tốc độ tăng mạnh ở trạng thái 5)
 ├── input/
-│   ├── keyboardController.ts   # [M1] Điều khiển bằng phím 1-5
 │   ├── handTracker.ts          # [M2] Webcam + MediaPipe Hand Landmarker + vẽ 21 khớp xương
 │   └── gestureRecognizer.ts    # [M2-M3] Nhận diện 5 cử chỉ + debounce/giữ 0.5s
-├── audio/
-│   └── audioController.ts      # [M3] Nhạc nền Giáng sinh & nút bật/tắt tiếng
-└── ui/
-    └── hud.ts                  # HUD góc màn hình (trạng thái, gợi ý, nút âm thanh)
+└── audio/
+    └── audioController.ts      # [M3] Nhạc nền Giáng sinh & nút bật/tắt tiếng
 ```
 
 ---
@@ -67,12 +60,12 @@ src/
 ## 5. Lộ trình 4 Milestone & Tiến độ hiện tại
 
 - [x] **Bước chuẩn bị (Pre-M1):** Đã tạo khung thư mục `src/`, `public/`, soạn `AGENTS.md` và cập nhật `README.md`.
-- [ ] **Milestone 1 (Tiếp theo):** Khởi tạo Vite + TypeScript trong thư mục hiện tại (giữ nguyên `README.md` và `AGENTS.md`), xây dựng hoàn chỉnh engine đồ họa 3D ASCII 5 trạng thái trên Canvas + HUD nhỏ góc màn hình, điều khiển bằng phím tắt `1`–`5`.
-- [ ] **Milestone 2:** Tích hợp Webcam + `@mediapipe/tasks-vision` Hand Landmarker (hiển thị khung xương 21 điểm khớp ở góc màn hình) và bộ nhận diện 5 cử chỉ tay.
+- [x] **Milestone 1:** Đã khởi tạo Vite + TypeScript (giữ nguyên `README.md`), xây dựng hoàn chỉnh engine đồ họa 3D ASCII 5 trạng thái trên Canvas 2D + HUD góc màn hình, điều khiển bằng phím `1`–`5` và click HUD (`npm run build` pass).
+- [ ] **Milestone 2 (Tiếp theo):** Tích hợp Webcam + `@mediapipe/tasks-vision` Hand Landmarker (hiển thị khung xương 21 điểm khớp ở góc màn hình) và bộ nhận diện 5 cử chỉ tay.
 - [ ] **Milestone 3:** Thêm cơ chế chống nhiễu cử chỉ (debounce/giữ cử chỉ 0.5s), làm mượt chuyển cảnh nâng cao và nhạc nền Giáng sinh (có nút bật/tắt tiếng).
 - [ ] **Milestone 4:** Tinh chỉnh thẩm mỹ, tối ưu FPS và đóng gói bản hoàn chỉnh (`npm run build`).
 
-> **Trạng thái hiện tại:** Đã xong bước chuẩn bị cấu trúc thư mục và tài liệu. Đang chờ người dùng ra lệnh bắt đầu **Milestone 1**.
+> **Trạng thái hiện tại:** Đã hoàn thành **Milestone 1** và kiểm tra `npm run build` thành công. Đang chờ người dùng kiểm thử `npm run dev` và ra lệnh bắt đầu **Milestone 2**.
 
 ---
 
