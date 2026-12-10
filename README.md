@@ -2,8 +2,6 @@
 
 Cây thông Noel 3D vẽ bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam. Chạy hoàn toàn trên trình duyệt, hình ảnh camera không được gửi đi đâu.
 
-Trạng thái: đang phát triển. Code hiện tại chạy theo kịch bản cũ, đang được chuyển sang thiết kế trong `docs/`.
-
 ## Thiết kế mục tiêu
 
 Làm theo thứ tự:

@@ -38,3 +38,7 @@ CLAUDE.local.md
 
 # Project requirement notes (local only)
 docs/
+
+# AI agent notes (local only)
+AGENTS.md
+CLAUDE.md
