@@ -58,23 +58,85 @@ function analyzeFingers(lm: NormalizedLandmark[], palmSize: number): FingerState
   return { thumb, index, middle, ring, pinky, total };
 }
 
-/** State 3: Single-hand finger heart / pinch (🫰) — thumb #4 & index #8 pinched, other 3 curled */
+/** State 3: 🫰 — thumb #4 & index #8 pinched, other 3 curled */
 function isFingerHeart(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
   const pinchDist = dist2D(lm[4], lm[8]) / palmSize;
-  const othersCurled = !f.middle && !f.ring && !f.pinky;
-  return pinchDist < 0.42 && othersCurled;
+  return pinchDist < 0.42 && !f.middle && !f.ring && !f.pinky;
 }
 
-/** Open hand: at least 4 fingers extended (including middle & ring so it's clearly open) */
+/** State 8: All 5 fingertips clustered together (Italian/pinched-cone hand) */
+function isFiveFingerPinch(lm: NormalizedLandmark[], palmSize: number): boolean {
+  const tips = [lm[4], lm[8], lm[12], lm[16], lm[20]];
+  let cx = 0;
+  let cy = 0;
+  for (const t of tips) {
+    cx += t.x;
+    cy += t.y;
+  }
+  cx /= tips.length;
+  cy /= tips.length;
+
+  const centroid = { x: cx, y: cy };
+  let maxDist = 0;
+  for (const t of tips) {
+    maxDist = Math.max(maxDist, dist2D(t, centroid));
+  }
+
+  const wristDist = dist2D(centroid, lm[0]) / palmSize;
+  return maxDist / palmSize < 0.58 && wristDist > 1.1;
+}
+
+/** State 6: Closed fist ✊ — all 5 fingers curled */
+function isClosedFist(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
+  if (f.thumb || f.index || f.middle || f.ring || f.pinky) return false;
+  const palmCenter = lm[9];
+  const tips = [lm[8], lm[12], lm[16], lm[20]];
+  let maxDist = 0;
+  for (const t of tips) {
+    maxDist = Math.max(maxDist, dist2D(t, palmCenter));
+  }
+  return maxDist / palmSize < 1.15;
+}
+
+/** State 7: Victory V-sign ✌️ — index & middle extended and spread, ring & pinky curled */
+function isVictorySign(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
+  if (!f.index || !f.middle || f.ring || f.pinky) return false;
+  return dist2D(lm[8], lm[12]) / palmSize > 0.24;
+}
+
+/** Open hand: >= 4 fingers extended, not pinched */
 function isOpenHand(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
-  if (isFingerHeart(lm, palmSize, f)) return false;
+  if (isFingerHeart(lm, palmSize, f) || isFiveFingerPinch(lm, palmSize)) return false;
   return f.total >= 4 && f.middle && f.ring;
 }
 
-/** Index pointing hand for State 2: index extended, middle/ring/pinky curled, not pinched (🫰) */
+/** Index pointing hand for State 2 */
 function isIndexPointing(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
   const pinchDist = dist2D(lm[4], lm[8]) / palmSize;
   return f.index && !f.middle && !f.ring && !f.pinky && pinchDist >= 0.42;
+}
+
+function recognizeSingleHand(lm: NormalizedLandmark[]): GestureResult {
+  const palmSize = getPalmSize(lm);
+  const f = analyzeFingers(lm, palmSize);
+
+  if (isFiveFingerPinch(lm, palmSize)) {
+    return { state: 8, label: 'Chụm 5 đầu ngón tay' };
+  }
+  if (isClosedFist(lm, palmSize, f)) {
+    return { state: 6, label: 'Nắm chặt 1 bàn tay (✊)' };
+  }
+  if (isFingerHeart(lm, palmSize, f)) {
+    return { state: 3, label: 'Chụm ngón cái & trỏ (🫰)' };
+  }
+  if (isVictorySign(lm, palmSize, f)) {
+    return { state: 7, label: 'Giơ 2 ngón chữ V (✌️)' };
+  }
+  if (isOpenHand(lm, palmSize, f)) {
+    return { state: 1, label: 'Xòe 1 bàn tay' };
+  }
+
+  return { state: null, label: 'Chưa nhận diện cử chỉ' };
 }
 
 export class GestureRecognizer {
@@ -83,7 +145,6 @@ export class GestureRecognizer {
       return { state: null, label: 'Không thấy tay' };
     }
 
-    // Two-hand gestures (Priority: State 5 -> State 2 -> State 4)
     if (hands.length >= 2) {
       const h1 = hands[0];
       const h2 = hands[1];
@@ -91,65 +152,57 @@ export class GestureRecognizer {
       const palm2 = getPalmSize(h2);
       const avgPalm = (palm1 + palm2) / 2;
 
-      // 1. State 5: Two-hand heart (🫶) — both index tips close & both thumb tips close
+      // State 5: Two-hand heart (🫶)
       const indexDist = dist2D(h1[8], h2[8]) / avgPalm;
       const thumbDist = dist2D(h1[4], h2[4]) / avgPalm;
       const avgIndexY = (h1[8].y + h2[8].y) / 2;
       const avgThumbY = (h1[4].y + h2[4].y) / 2;
-
       if (indexDist < 0.78 && thumbDist < 0.78 && avgIndexY < avgThumbY - 0.015) {
         return { state: 5, label: 'Chụm 2 tay trái tim (🫶)' };
       }
 
       const f1 = analyzeFingers(h1, palm1);
       const f2 = analyzeFingers(h2, palm2);
-
-      // 2. State 2: One open hand + one index-pointing/circling hand
       const h1Open = isOpenHand(h1, palm1, f1);
       const h2Open = isOpenHand(h2, palm2, f2);
       const h1Point = isIndexPointing(h1, palm1, f1);
       const h2Point = isIndexPointing(h2, palm2, f2);
 
+      // State 2: One open hand + one index-pointing hand
       if ((h1Open && h2Point) || (h2Open && h1Point)) {
         return { state: 2, label: '1 tay xòe + 1 tay giơ ngón trỏ' };
       }
 
-      // 3. State 4: Both hands open and separated
+      // State 9: Two hands raised high or wide apart
+      const bothRaisedHigh = h1[9].y < 0.43 && h2[9].y < 0.43;
+      const wideApartUpper =
+        Math.abs(h1[9].x - h2[9].x) > 0.5 && h1[9].y < 0.56 && h2[9].y < 0.56;
+      if (f1.total >= 3 && f2.total >= 3 && (bothRaisedHigh || wideApartUpper)) {
+        return { state: 9, label: '2 tay đưa cao / mở rộng' };
+      }
+
+      // State 4: Both hands open at normal/lower height
       const handsSeparation = dist2D(h1[9], h2[9]) / avgPalm;
       if (h1Open && h2Open && handsSeparation > 1.0) {
         return { state: 4, label: 'Xòe cả 2 bàn tay' };
       }
 
-      // If one hand is doing 🫰 while the other is relaxed/incidental, still allow State 3
-      if (isFingerHeart(h1, palm1, f1) || isFingerHeart(h2, palm2, f2)) {
-        return { state: 3, label: 'Chụm ngón cái & trỏ (🫰)' };
-      }
+      // Fallback if one hand is clearly doing a single-hand gesture (3, 6, 7, 8)
+      const single1 = recognizeSingleHand(h1);
+      if (single1.state !== null && single1.state !== 1) return single1;
+      const single2 = recognizeSingleHand(h2);
+      if (single2.state !== null && single2.state !== 1) return single2;
 
       return { state: null, label: 'Chưa khớp cử chỉ 2 tay' };
     }
 
-    // Single-hand gestures (Priority: State 3 🫰 -> State 1 open hand)
-    const lm = hands[0];
-    const palmSize = getPalmSize(lm);
-    const fingers = analyzeFingers(lm, palmSize);
-
-    // State 3: Finger heart / pinch (🫰)
-    if (isFingerHeart(lm, palmSize, fingers)) {
-      return { state: 3, label: 'Chụm ngón cái & trỏ (🫰)' };
-    }
-
-    // State 1: Single open hand
-    if (isOpenHand(lm, palmSize, fingers)) {
-      return { state: 1, label: 'Xòe 1 bàn tay' };
-    }
-
-    return { state: null, label: 'Chưa nhận diện cử chỉ' };
+    return recognizeSingleHand(hands[0]);
   }
 }
 
 /**
- * Debounces raw per-frame gesture predictions so a state only triggers
- * after holding the same gesture steadily for `holdDurationMs` (default 500ms).
+ * Enforces strict sequential progression (current -> current + 1)
+ * and requires holding the expected gesture steadily for `holdDurationMs` (500ms).
  */
 export class GestureStabilizer {
   private readonly holdDurationMs: number;
@@ -170,25 +223,31 @@ export class GestureStabilizer {
     this.lastMatchMs = 0;
   }
 
-  public update(raw: GestureResult, nowMs = performance.now()): StabilizedGestureResult {
-    if (raw.state === null) {
+  public update(
+    raw: GestureResult,
+    expectedState: StateId | null,
+    nowMs = performance.now()
+  ): StabilizedGestureResult {
+    const matchesExpected = expectedState !== null && raw.state === expectedState;
+
+    if (!matchesExpected) {
       if (this.candidateState !== null && nowMs - this.lastMatchMs > this.missGraceMs) {
         this.reset();
       }
       const progress =
-        this.candidateState !== null
+        this.candidateState !== null && this.candidateState === expectedState
           ? Math.min(1, (nowMs - this.candidateStartMs) / this.holdDurationMs)
           : 0;
       return {
-        rawState: null,
+        rawState: raw.state,
         confirmedState: null,
         label: raw.label,
         holdProgress: progress,
       };
     }
 
-    if (raw.state !== this.candidateState) {
-      this.candidateState = raw.state;
+    if (this.candidateState !== expectedState) {
+      this.candidateState = expectedState;
       this.candidateStartMs = nowMs;
       this.lastMatchMs = nowMs;
       return {
@@ -205,7 +264,7 @@ export class GestureStabilizer {
 
     return {
       rawState: raw.state,
-      confirmedState: holdProgress >= 1 ? raw.state : null,
+      confirmedState: holdProgress >= 1 ? expectedState : null,
       label: raw.label,
       holdProgress,
     };

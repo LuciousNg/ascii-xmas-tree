@@ -5,11 +5,12 @@ import { GestureRecognizer, GestureStabilizer } from './gestureRecognizer';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
-import { STATES_META, StateId } from './types';
+import { COLOR_THEMES, STATES_META, StateId } from './types';
 
 interface HudRefs {
   cameraToggleBtn: HTMLButtonElement;
   musicToggleBtn: HTMLButtonElement;
+  themeToggleBtn: HTMLButtonElement;
   liveStatusEl: HTMLElement;
   holdFillEl: HTMLElement;
 }
@@ -24,16 +25,19 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
       <div class="hud-current">
         <div class="hud-state-label" id="hud-state-label"></div>
         <div class="hud-state-desc" id="hud-state-desc"></div>
-        <div class="hud-gesture-hint" id="hud-gesture-hint"></div>
+        <div class="hud-next-hint" id="hud-next-hint"></div>
       </div>
       <div class="hud-controls" id="hud-controls"></div>
       <div class="hud-camera-section">
         <div class="hud-action-row">
           <button type="button" class="hud-cam-btn" id="camera-toggle-btn">
-            Bật Camera
+            Bật Cam
           </button>
           <button type="button" class="hud-music-btn" id="music-toggle-btn">
             Bật nhạc
+          </button>
+          <button type="button" class="hud-theme-btn" id="theme-toggle-btn" title="Đổi bảng màu (Phím T)">
+            Màu: Classic
           </button>
         </div>
         <div class="hud-live-status" id="hud-live-status">
@@ -48,10 +52,11 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
 
   const labelEl = root.querySelector<HTMLElement>('#hud-state-label')!;
   const descEl = root.querySelector<HTMLElement>('#hud-state-desc')!;
-  const gestureEl = root.querySelector<HTMLElement>('#hud-gesture-hint')!;
+  const nextHintEl = root.querySelector<HTMLElement>('#hud-next-hint')!;
   const controlsEl = root.querySelector<HTMLElement>('#hud-controls')!;
   const cameraToggleBtn = root.querySelector<HTMLButtonElement>('#camera-toggle-btn')!;
   const musicToggleBtn = root.querySelector<HTMLButtonElement>('#music-toggle-btn')!;
+  const themeToggleBtn = root.querySelector<HTMLButtonElement>('#theme-toggle-btn')!;
   const liveStatusEl = root.querySelector<HTMLElement>('#hud-live-status')!;
   const holdFillEl = root.querySelector<HTMLElement>('#hud-hold-fill')!;
 
@@ -72,16 +77,31 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
 
   stateMachine.subscribe((activeId) => {
     const meta = STATES_META.find((m) => m.id === activeId) ?? STATES_META[0];
+    const nextId = stateMachine.getNextExpectedState();
+    const nextMeta = nextId !== null ? STATES_META.find((m) => m.id === nextId) : null;
+
     labelEl.textContent = `0${meta.id} · ${meta.name}`;
     descEl.textContent = meta.description;
-    gestureEl.textContent = `Cử chỉ: ${meta.gesture}`;
+    nextHintEl.textContent = nextMeta
+      ? `Chờ cử chỉ ${nextMeta.id}: ${nextMeta.gesture}`
+      : 'Hoàn tất 9/9! Bấm phím 0 hoặc chọn 0 để reset';
 
     for (const [id, btn] of buttons.entries()) {
       btn.classList.toggle('is-active', id === activeId);
+      btn.classList.toggle('is-next', id === nextId);
     }
   });
 
-  return { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl };
+  stateMachine.subscribeTheme((themeId) => {
+    const theme = COLOR_THEMES[themeId];
+    themeToggleBtn.textContent = `Màu: ${theme.name}`;
+  });
+
+  themeToggleBtn.addEventListener('click', () => {
+    stateMachine.cycleTheme();
+  });
+
+  return { cameraToggleBtn, musicToggleBtn, themeToggleBtn, liveStatusEl, holdFillEl };
 }
 
 function bootstrap(): void {
@@ -114,7 +134,7 @@ function bootstrap(): void {
   const updateLiveStatusLine = () => {
     if (latestStatus.state === 'running') {
       liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | Cử chỉ: ${latestGestureLabel}`;
+      liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | ${latestGestureLabel}`;
       holdFillEl.style.width = `${Math.round(latestHoldProgress * 100)}%`;
     } else if (latestStatus.state === 'loading') {
       liveStatusEl.classList.remove('is-error');
@@ -122,29 +142,36 @@ function bootstrap(): void {
       holdFillEl.style.width = '0%';
     } else if (latestStatus.state === 'error') {
       liveStatusEl.classList.add('is-error');
-      liveStatusEl.textContent = `Camera: ${latestStatus.message} (Dùng phím 1–5)`;
+      liveStatusEl.textContent = `Camera: ${latestStatus.message} (Phím 0–9)`;
       holdFillEl.style.width = '0%';
     } else {
       liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = 'Camera: Đã tắt | Dùng phím 1–5';
+      liveStatusEl.textContent = 'Camera: Đã tắt | Dùng phím 0–9';
       holdFillEl.style.width = '0%';
     }
   };
+
+  // Reset hold progress whenever state changes (e.g. via keyboard 0-9)
+  stateMachine.subscribe(() => {
+    gestureStabilizer.reset();
+    latestHoldProgress = 0;
+  });
 
   const handTracker = new HandTracker({
     videoEl,
     overlayCanvas,
     onLandmarks: (hands) => {
+      const expected = stateMachine.getNextExpectedState();
       const raw = gestureRecognizer.recognize(hands);
-      const stabilized = gestureStabilizer.update(raw);
+      const stabilized = gestureStabilizer.update(raw, expected);
+
       latestGestureLabel = stabilized.label;
-      latestHoldProgress =
-        stabilized.rawState !== null && stabilized.rawState !== stateMachine.getState()
-          ? stabilized.holdProgress
-          : 0;
+      latestHoldProgress = stabilized.holdProgress;
 
       if (stabilized.confirmedState !== null) {
-        stateMachine.setState(stabilized.confirmedState);
+        stateMachine.tryGestureAdvance(stabilized.confirmedState);
+        gestureStabilizer.reset();
+        latestHoldProgress = 0;
       }
       updateLiveStatusLine();
     },
@@ -159,8 +186,8 @@ function bootstrap(): void {
       cameraToggleBtn.textContent = isLoading
         ? 'Đang mở...'
         : isRunning
-          ? 'Tắt Camera'
-          : 'Bật Camera';
+          ? 'Tắt Cam'
+          : 'Bật Cam';
 
       if (!isRunning) {
         gestureStabilizer.reset();
@@ -186,7 +213,7 @@ function bootstrap(): void {
     });
   });
 
-  // Auto-request webcam on startup (falls back gracefully to keyboard 1-5 on error/denial)
+  // Auto-request webcam on startup (falls back gracefully to keyboard 0-9 on error/denial)
   void handTracker.start();
 
   let lastTime = performance.now();
@@ -197,7 +224,7 @@ function bootstrap(): void {
     lastTime = now;
 
     stateMachine.update(dt);
-    renderer.render(dt, stateMachine.getProgress());
+    renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme());
 
     rafId = requestAnimationFrame(tick);
   };

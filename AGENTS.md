@@ -22,13 +22,19 @@ Tài liệu này giúp bất kỳ AI coding agent nào tiếp nhận dự án đ
 
 ---
 
-## 3. Kịch bản 5 Trạng thái (State Machine)
-Các trạng thái chuyển đổi mượt mà theo hướng nội suy (interpolation, không giật cục):
-1. **Trạng thái 1 — Mặt đất** *(Phím `1` | Cử chỉ: Xòe 1 bàn tay)*: Đĩa tròn mặt đất cấu tạo từ các vòng ký tự đồng tâm xoay nhẹ + tuyết rơi lác đác.
-2. **Trạng thái 2 — Dựng cây thông** *(Phím `2` | Cử chỉ: 1 tay xòe + 1 tay giơ/xoay ngón trỏ)*: Giữ mặt đất + luồng hạt ánh sáng xoắn ốc từ dưới lên dựng thành cây thông Noel 3D xoay tròn + ngôi sao lớn phát sáng trên đỉnh.
-3. **Trạng thái 3 — Thắp sáng & Trang trí** *(Phím `3` | Cử chỉ: Chụm ngón cái & ngón trỏ 🫰)*: Bật hệ thống đèn nháy đa sắc màu (đỏ, vàng, xanh lá, xanh dương, tím...) nhấp nháy dọc các tầng tán cây.
-4. **Trạng thái 4 — Hộp quà** *(Phím `4` | Cử chỉ: Xòe cả 2 bàn tay tách nhau)*: Xuất hiện các hộp quà 3D vẽ bằng ký tự đặt xung quanh gốc cây.
-5. **Trạng thái 5 — Tuần lộc & Bão tuyết** *(Phím `5` | Cử chỉ: Chụm 2 tay tạo hình trái tim 🫶)*: Xuất hiện hình chú tuần lộc phát sáng ở trung tâm/phía trước cây thông và tăng mạnh mật độ tuyết rơi rực rỡ.
+## 3. Kịch bản 10 Trạng thái (0 → 9) & Luật tuần tự
+- Mặc định khởi động ở **Trạng thái 0**.
+- **Luật cử chỉ tay tuần tự nghiêm ngặt:** Chỉ đi từng nấc `current -> current + 1` (giữ ~0.5s), không nhảy cóc, không lùi, không tự về `0` khi tay rời khung hình. Chỉ reset về `0` bằng phím `0` hoặc click `0` trên HUD. Phím `0–9` & `T` (đổi bảng màu) dùng tự do để debug.
+  - `0`: Chờ khởi động (cụm ký tự nhịp thở chậm)
+  - `1`: Mặt đất & Tuyết nhẹ (Xòe 1 bàn tay)
+  - `2`: Dựng cây thông xoắn ốc (1 tay xòe + 1 tay giơ/xoay ngón trỏ)
+  - `3`: Thắp đèn nháy đa sắc (Chụm ngón cái & trỏ 🫰)
+  - `4`: Hộp quà quanh gốc (Xòe cả 2 bàn tay)
+  - `5`: Tuần lộc & Bão tuyết (Chụm 2 tay trái tim 🫶)
+  - `6`: Đêm tĩnh lặng (Nắm chặt 1 bàn tay ✊)
+  - `7`: Mưa sao băng (Giơ 2 ngón chữ V ✌️)
+  - `8`: Đổi bảng màu (Chụm 5 đầu ngón tay — hoặc phím `T`)
+  - `9`: Cực quang & Lễ hội (2 tay đưa cao / mở rộng)
 
 ---
 
@@ -44,12 +50,15 @@ src/
 ├── handTracker.ts              # [M2] Webcam + MediaPipe Hand Landmarker + vẽ 21 khớp xương
 ├── gestureRecognizer.ts        # [M2] Nhận diện 5 cử chỉ tay chuẩn hóa theo kích thước lòng bàn tay
 ├── scenes/
+│   ├── idleLayer.ts            # Trạng thái 0: Cụm ký tự nhịp thở chờ khởi động
 │   ├── groundLayer.ts          # Trạng thái 1: Đĩa mặt đất đồng tâm
 │   ├── treeLayer.ts            # Trạng thái 2: Cây thông xoắn ốc 3D + ngôi sao đỉnh
 │   ├── lightsLayer.ts          # Trạng thái 3: Đèn nháy đa sắc dọc tán cây
 │   ├── giftsLayer.ts           # Trạng thái 4: 5 hộp quà 3D thắt nơ quanh gốc cây
 │   ├── reindeerLayer.ts        # Trạng thái 5: Tuần lộc 3D phát sáng (kèm mũi đỏ Rudolph)
-│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D (mật độ & tốc độ tăng mạnh ở trạng thái 5)
+│   ├── meteorsLayer.ts         # Trạng thái 7: Hệ thống sao băng lướt ngang trời
+│   ├── auroraLayer.ts          # Trạng thái 9: Dải cực quang 3D gợn sóng
+│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D
 └── audio/
     └── audioController.ts      # [M3] Nhạc nền Giáng sinh & nút bật/tắt tiếng
 ```

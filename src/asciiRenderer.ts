@@ -1,10 +1,13 @@
+import { createAuroraParticles } from './scenes/auroraLayer';
 import { createGiftsParticles } from './scenes/giftsLayer';
 import { createGroundParticles } from './scenes/groundLayer';
+import { createIdleParticles } from './scenes/idleLayer';
 import { createLightsParticles } from './scenes/lightsLayer';
+import { MeteorSystem } from './scenes/meteorsLayer';
 import { createReindeerParticles } from './scenes/reindeerLayer';
 import { SnowSystem } from './scenes/snowSystem';
 import { createTreeParticles } from './scenes/treeLayer';
-import { GlyphParticle, SceneProgress } from './types';
+import { ColorThemeId, GlyphParticle, SceneProgress } from './types';
 
 interface ProjectedParticle {
   sx: number;
@@ -20,6 +23,24 @@ interface ProjectedParticle {
 const BG_COLOR = '#07090d';
 const FONT_FAMILY = "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace";
 
+const THEME_TREE_COLORS: Record<ColorThemeId, readonly string[]> = {
+  0: ['#10b981', '#34d399', '#2dd4bf', '#6ee7b7', '#059669'],
+  1: ['#38bdf8', '#7dd3fc', '#bae6fd', '#e0f2fe', '#94a3b8'],
+  2: ['#fbbf24', '#f59e0b', '#fcd34d', '#fde68a', '#d97706'],
+};
+
+const THEME_LIGHT_PALETTES: Record<ColorThemeId, readonly string[]> = {
+  0: ['#ff4d6d', '#ffd166', '#38bdf8', '#e879f9', '#fb923c', '#4ade80'],
+  1: ['#e0f2fe', '#7dd3fc', '#a5f3fc', '#c4b5fd', '#ffffff', '#38bdf8'],
+  2: ['#fef08a', '#fbbf24', '#fb923c', '#f87171', '#fde047', '#ffffff'],
+};
+
+const THEME_STAR_COLORS: Record<ColorThemeId, string> = {
+  0: '#fef08a',
+  1: '#e0f2fe',
+  2: '#fde047',
+};
+
 function smoothstep(x: number): number {
   const t = Math.max(0, Math.min(1, x));
   return t * t * (3 - 2 * t);
@@ -33,17 +54,22 @@ export class AsciiRenderer {
   private height = 0;
   private dpr = 1;
 
+  private readonly idleParticles: GlyphParticle[];
   private readonly groundParticles: GlyphParticle[];
   private readonly treeParticles: GlyphParticle[];
   private readonly lightsParticles: GlyphParticle[];
   private readonly giftsParticles: GlyphParticle[];
   private readonly reindeerParticles: GlyphParticle[];
+  private readonly auroraParticles: GlyphParticle[];
+  private readonly meteorSystem: MeteorSystem;
   private readonly snowSystem: SnowSystem;
 
   private readonly activePool: GlyphParticle[] = [];
   private readonly projectedPool: ProjectedParticle[] = [];
 
   private elapsed = 0;
+  private mainRotY = 0;
+  private groundRotY = 0;
   private readonly handleResize: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -54,12 +80,15 @@ export class AsciiRenderer {
     }
     this.ctx = context;
 
+    this.idleParticles = createIdleParticles();
     this.groundParticles = createGroundParticles();
     this.treeParticles = createTreeParticles();
     this.lightsParticles = createLightsParticles();
     this.giftsParticles = createGiftsParticles();
     this.reindeerParticles = createReindeerParticles();
-    this.snowSystem = new SnowSystem(280);
+    this.auroraParticles = createAuroraParticles();
+    this.meteorSystem = new MeteorSystem(7);
+    this.snowSystem = new SnowSystem(300);
 
     this.handleResize = () => this.resize();
     this.resize();
@@ -77,9 +106,16 @@ export class AsciiRenderer {
     this.canvas.style.height = `${this.height}px`;
   }
 
-  public render(dt: number, progress: Readonly<SceneProgress>): void {
+  public render(dt: number, progress: Readonly<SceneProgress>, theme: ColorThemeId): void {
     this.elapsed += dt;
+
+    // Calm mode (State 6) slows rotation smoothly without snapping
+    const calmFactor = 1 - 0.65 * progress.calm;
+    this.mainRotY += dt * 0.42 * calmFactor;
+    this.groundRotY += dt * 0.16 * calmFactor;
+
     this.snowSystem.update(dt, this.elapsed, progress.snowIntensity);
+    this.meteorSystem.update(dt, progress.meteors > 0.02);
 
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -94,15 +130,29 @@ export class AsciiRenderer {
     const cx = this.width * 0.5;
     const cy = this.height * 0.52;
     const minDim = Math.min(this.width, this.height);
-    const bgGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, minDim * 0.52);
-    bgGlow.addColorStop(0, progress.lights > 0.2 ? 'rgba(16, 185, 129, 0.09)' : 'rgba(14, 165, 233, 0.06)');
-    bgGlow.addColorStop(0.55, 'rgba(15, 23, 42, 0.03)');
+    const bgGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, minDim * 0.55);
+    if (progress.aurora > 0.25) {
+      bgGlow.addColorStop(0, 'rgba(52, 211, 153, 0.11)');
+      bgGlow.addColorStop(0.5, 'rgba(139, 92, 246, 0.06)');
+    } else if (progress.calm > 0.3) {
+      bgGlow.addColorStop(0, 'rgba(20, 184, 166, 0.06)');
+      bgGlow.addColorStop(0.5, 'rgba(15, 23, 42, 0.03)');
+    } else {
+      bgGlow.addColorStop(
+        0,
+        progress.lights > 0.2 ? 'rgba(16, 185, 129, 0.09)' : 'rgba(14, 165, 233, 0.06)'
+      );
+      bgGlow.addColorStop(0.55, 'rgba(15, 23, 42, 0.03)');
+    }
     bgGlow.addColorStop(1, 'rgba(7, 9, 13, 0)');
     ctx.fillStyle = bgGlow;
     ctx.fillRect(0, 0, this.width, this.height);
 
     // Gather active particles
     this.activePool.length = 0;
+    if (progress.idle > 0.01) {
+      for (const p of this.idleParticles) this.activePool.push(p);
+    }
     if (progress.ground > 0.01) {
       for (const p of this.groundParticles) this.activePool.push(p);
     }
@@ -118,18 +168,27 @@ export class AsciiRenderer {
     if (progress.reindeer > 0.01) {
       for (const p of this.reindeerParticles) this.activePool.push(p);
     }
+    if (progress.aurora > 0.01) {
+      for (const p of this.auroraParticles) this.activePool.push(p);
+    }
+    if (progress.meteors > 0.01) {
+      this.meteorSystem.appendParticles(this.activePool, smoothstep(progress.meteors));
+    }
     this.snowSystem.appendActive(this.activePool, progress.snowIntensity);
 
     // Camera & rotation parameters
     const sceneScale = Math.max(0.65, Math.min(1.35, minDim / 680));
     const fov = 520 * sceneScale;
     const cameraDistance = 420;
-    const tiltX = 0.22; // Slight downward look angle
+    const tiltX = 0.22;
     const cosTilt = Math.cos(tiltX);
     const sinTilt = Math.sin(tiltX);
 
-    const mainRotY = this.elapsed * 0.42;
-    const groundRotY = this.elapsed * 0.16;
+    const treePalette = THEME_TREE_COLORS[theme];
+    const lightPalette = THEME_LIGHT_PALETTES[theme];
+    const starColor = THEME_STAR_COLORS[theme];
+    const calmDim = 1 - 0.34 * progress.calm;
+    const calmGlowDim = 1 - 0.55 * progress.calm;
 
     this.projectedPool.length = 0;
 
@@ -141,15 +200,21 @@ export class AsciiRenderer {
       let alpha = p.alpha ?? 0.85;
       let size = p.baseSize;
       let glow = p.glow ?? 0.2;
+      let color = p.color;
 
-      // Apply per-group animation & smooth state interpolation
-      if (p.group === 'ground') {
-        alpha *= progress.ground * (0.85 + 0.15 * Math.sin(this.elapsed * 2 + p.phase));
+      if (p.group === 'idle') {
+        const breath = 0.65 + 0.35 * Math.sin(this.elapsed * 1.6 + p.phase);
+        alpha *= smoothstep(progress.idle) * breath;
+        size *= 0.92 + 0.14 * breath;
+      } else if (p.group === 'ground') {
+        alpha *= smoothstep(progress.ground) * (0.85 + 0.15 * Math.sin(this.elapsed * 2 + p.phase));
+        if (progress.calm > 0.45) {
+          color = '#2dd4bf';
+        }
       } else if (p.group === 'tree') {
         const t = p.t ?? 0;
         const reveal = Math.max(0, Math.min(1, (progress.tree - t * 0.65) / 0.35));
         if (reveal <= 0.01) continue;
-        // Spiral swirl while building up
         const swirl = (1 - reveal) * 2.2;
         const cs = Math.cos(swirl);
         const ss = Math.sin(swirl);
@@ -159,18 +224,28 @@ export class AsciiRenderer {
         z = sz * (0.35 + 0.65 * reveal);
         y -= (1 - reveal) * 24;
         alpha *= reveal;
+        if (color !== '#b45309') {
+          color = progress.calm > 0.45 ? '#14b8a6' : treePalette[i % treePalette.length];
+        }
       } else if (p.group === 'star') {
         const starReveal = Math.max(0, Math.min(1, (progress.tree - 0.68) / 0.32));
         if (starReveal <= 0.01) continue;
         const pulse = 0.88 + 0.22 * Math.sin(this.elapsed * 4 + p.phase);
         size *= starReveal * pulse;
         alpha *= starReveal;
+        color = progress.calm > 0.45 ? '#5eead4' : starColor;
       } else if (p.group === 'lights') {
         const l = smoothstep(progress.lights);
-        const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.8 + p.phase));
+        const baseTwinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.8 + p.phase));
+        const waveChase = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(this.elapsed * 7.2 - (p.t ?? 0) * 10));
+        const twinkle = baseTwinkle * (1 - progress.meteors) + waveChase * progress.meteors;
         alpha *= l * twinkle;
         size *= (0.7 + 0.3 * l) * (0.85 + 0.3 * twinkle);
         glow *= l * twinkle;
+        color =
+          progress.calm > 0.45
+            ? '#2dd4bf'
+            : lightPalette[(p.paletteIndex ?? 0) % lightPalette.length];
       } else if (p.group === 'gifts') {
         const g = smoothstep(progress.gifts);
         y -= (1 - g) * 20;
@@ -181,18 +256,39 @@ export class AsciiRenderer {
         y += Math.sin(this.elapsed * 2.2 + p.phase * 0.2) * 1.2 - (1 - r) * 16;
         alpha *= r;
         size *= 0.72 + 0.28 * r;
+      } else if (p.group === 'aurora') {
+        const a = smoothstep(progress.aurora);
+        const wave = Math.sin(this.elapsed * 1.9 + p.phase) * 16;
+        y += wave;
+        z += Math.cos(this.elapsed * 1.4 + p.phase) * 14;
+        alpha *= a * (0.65 + 0.35 * Math.sin(this.elapsed * 2.4 + p.phase));
       } else if (p.group === 'snow') {
-        alpha *= 0.5 + 0.5 * progress.snowIntensity;
+        alpha *= 0.45 + 0.55 * progress.snowIntensity;
+      }
+
+      // Apply calm mode dimming (State 6)
+      if (p.group !== 'snow' && p.group !== 'idle') {
+        alpha *= calmDim;
+        glow *= calmGlowDim;
       }
 
       if (alpha <= 0.02) continue;
 
-      // Rotate around Y
-      const rotY = p.group === 'ground' ? groundRotY : p.group === 'snow' ? mainRotY * 0.2 : mainRotY;
-      const cosY = Math.cos(rotY);
-      const sinY = Math.sin(rotY);
-      const rx = x * cosY - z * sinY;
-      const rz1 = x * sinY + z * cosY;
+      // Rotate around Y (aurora & meteors stay anchored in sky behind the tree)
+      let rx = x;
+      let rz1 = z;
+      if (p.group !== 'aurora' && p.group !== 'meteors') {
+        const rotY =
+          p.group === 'ground'
+            ? this.groundRotY
+            : p.group === 'snow' || p.group === 'idle'
+              ? this.mainRotY * 0.22
+              : this.mainRotY;
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        rx = x * cosY - z * sinY;
+        rz1 = x * sinY + z * cosY;
+      }
 
       // Tilt around X (camera elevation)
       const ry = y * cosTilt - rz1 * sinTilt;
@@ -205,12 +301,10 @@ export class AsciiRenderer {
       const sx = cx + rx * projScale;
       const sy = cy - ry * projScale;
 
-      // Cull off-screen glyphs
       if (sx < -40 || sx > this.width + 40 || sy < -40 || sy > this.height + 40) {
         continue;
       }
 
-      // Depth attenuation
       const depthFade = Math.max(0.28, Math.min(1.15, 420 / depth));
       this.projectedPool.push({
         sx,
@@ -219,7 +313,7 @@ export class AsciiRenderer {
         size: size * projScale,
         alpha: Math.min(1, alpha * depthFade),
         char: p.char,
-        color: p.color,
+        color,
         glow,
       });
     }
@@ -234,7 +328,6 @@ export class AsciiRenderer {
       const pt = this.projectedPool[i];
       const fontSize = Math.max(7, Math.round(pt.size));
 
-      // Additive glow pass for hero particles (star, lights, Rudolph nose, bright snow)
       if (pt.glow >= 0.6) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.font = `700 ${Math.round(fontSize * 1.45)}px ${FONT_FAMILY}`;

@@ -8,9 +8,13 @@ export class KeyboardController {
     this.handleKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
 
-      const num = Number(e.key);
-      if (num >= 1 && num <= 5) {
-        stateMachine.setState(num as StateId);
+      if (e.key === 't' || e.key === 'T') {
+        stateMachine.cycleTheme();
+        return;
+      }
+
+      if (/^[0-9]$/.test(e.key)) {
+        stateMachine.setState(Number(e.key) as StateId);
       }
     };
 
