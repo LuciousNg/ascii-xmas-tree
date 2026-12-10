@@ -1,0 +1,82 @@
+# AGENTS.md — Project Context & Handoff Guide
+
+Tài liệu này giúp bất kỳ AI coding agent nào tiếp nhận dự án đều nắm bắt ngay bối cảnh, kiến trúc, quy tắc bắt buộc và trạng thái tiến độ hiện tại.
+
+---
+
+## 1. Tổng quan dự án
+- **Tên dự án:** Interactive 3D ASCII Christmas Tree (Hand Gesture Control)
+- **Mục tiêu:** Ứng dụng web 100% client-side (không backend), mô phỏng cây thông Noel 3D/2.5D vẽ bằng nghệ thuật ký tự (3D ASCII / Glyph Particle Art) phát sáng trên nền đen sâu `#07090d`, kết hợp điều khiển bằng cử chỉ tay thời gian thực qua Webcam.
+- **Phong cách thị giác (Visual Aesthetic):**
+  - Không dùng `<pre>` text thuần túy; sử dụng hệ thống hạt/ký tự glyph (`.`, `:`, `-`, `=`, `+`, `*`, `#`, `@`, `/`, `\`, `o`, `^`, ...) đặt trong không gian 3D `(x, y, z)`, chiếu phối cảnh lên **HTML5 Canvas 2D**.
+  - Sắp xếp chiều sâu (Z-sorting / painter's algorithm), thay đổi kích thước và độ sáng theo khoảng cách camera, kết hợp hiệu ứng phát sáng (glow / additive blending) tạo cảm giác hologram 3D mượt mà ở 60fps.
+
+---
+
+## 2. Tech Stack & Nguyên tắc kiến trúc
+- **Build tool & Ngôn ngữ:** Vite + TypeScript (Vanilla TS, không dùng framework UI nặng).
+- **Đồ họa:** HTML5 Canvas 2D thuần (tự viết engine chiếu phối cảnh 3D -> 2D, **không dùng Three.js**).
+- **Computer Vision (Milestone 2):** `@mediapipe/tasks-vision` (MediaPipe Hand Landmarker — 21 điểm khớp xương bàn tay chạy trên trình duyệt).
+- **Nguyên tắc thiết kế cốt lõi:**
+  - Tách biệt hoàn toàn **Renderer Engine** (vẽ 3D ASCII trên Canvas) khỏi **Input Controller** (phím tắt ở M1, cử chỉ tay ở M2) thông qua một **State Machine** trung tâm.
+
+---
+
+## 3. Kịch bản 5 Trạng thái (State Machine)
+Các trạng thái chuyển đổi mượt mà theo hướng nội suy (interpolation, không giật cục):
+1. **Trạng thái 1 — Mặt đất** *(Phím `1` | Cử chỉ: Xòe 1 bàn tay)*: Đĩa tròn mặt đất cấu tạo từ các vòng ký tự đồng tâm xoay nhẹ + tuyết rơi lác đác.
+2. **Trạng thái 2 — Dựng cây thông** *(Phím `2` | Cử chỉ: Xoay ngón trỏ)*: Giữ mặt đất + luồng hạt ánh sáng xoắn ốc từ dưới lên dựng thành cây thông Noel 3D xoay tròn + ngôi sao lớn phát sáng trên đỉnh.
+3. **Trạng thái 3 — Thắp sáng & Trang trí** *(Phím `3` | Cử chỉ: Giơ 1 ngón trỏ)*: Bật hệ thống đèn nháy đa sắc màu (đỏ, vàng, xanh lá, xanh dương, tím...) nhấp nháy dọc các tầng tán cây.
+4. **Trạng thái 4 — Hộp quà** *(Phím `4` | Cử chỉ: Xòe cả 2 bàn tay)*: Xuất hiện các hộp quà 3D vẽ bằng ký tự đặt xung quanh gốc cây.
+5. **Trạng thái 5 — Tuần lộc & Bão tuyết** *(Phím `5` | Cử chỉ: Chụm 2 tay tạo hình trái tim)*: Xuất hiện hình chú tuần lộc phát sáng ở trung tâm/phía trước cây thông và tăng mạnh mật độ tuyết rơi rực rỡ.
+
+---
+
+## 4. Cấu trúc thư mục `src/`
+```text
+src/
+├── main.ts                     # Điểm khởi chạy: gắn Canvas, HUD, StateMachine và Controller
+├── style.css                   # Style toàn màn hình nền #07090d, HUD tối giản
+├── core/
+│   ├── types.ts                # Kiểu dữ liệu dùng chung (Vec3, GlyphParticle, SceneStateId, ...)
+│   ├── stateMachine.ts         # Quản lý 5 trạng thái + nội suy mượt (lerp/damping)
+│   └── loop.ts                 # Vòng lặp requestAnimationFrame + deltaTime & FPS
+├── math/
+│   └── projection.ts           # Phép xoay 3D, chiếu phối cảnh 3D -> 2D, easing/lerp
+├── renderer/
+│   └── asciiRenderer.ts        # HTML5 Canvas 2D renderer: Z-sorting, glow, vẽ glyph
+├── scenes/
+│   ├── groundLayer.ts          # Trạng thái 1: Đĩa mặt đất đồng tâm
+│   ├── treeLayer.ts            # Trạng thái 2: Cây thông xoắn ốc 3D + ngôi sao đỉnh
+│   ├── lightsLayer.ts          # Trạng thái 3: Đèn nháy đa sắc dọc tán cây
+│   ├── giftsLayer.ts           # Trạng thái 4: Hộp quà 3D quanh gốc cây
+│   ├── reindeerLayer.ts        # Trạng thái 5: Tuần lộc phát sáng
+│   └── snowSystem.ts           # Hệ thống tuyết rơi 3D
+├── input/
+│   ├── keyboardController.ts   # [M1] Điều khiển bằng phím 1-5
+│   ├── handTracker.ts          # [M2] Webcam + MediaPipe Hand Landmarker + vẽ 21 khớp xương
+│   └── gestureRecognizer.ts    # [M2-M3] Nhận diện 5 cử chỉ + debounce/giữ 0.5s
+├── audio/
+│   └── audioController.ts      # [M3] Nhạc nền Giáng sinh & nút bật/tắt tiếng
+└── ui/
+    └── hud.ts                  # HUD góc màn hình (trạng thái, gợi ý, nút âm thanh)
+```
+
+---
+
+## 5. Lộ trình 4 Milestone & Tiến độ hiện tại
+
+- [x] **Bước chuẩn bị (Pre-M1):** Đã tạo khung thư mục `src/`, `public/`, soạn `AGENTS.md` và cập nhật `README.md`.
+- [ ] **Milestone 1 (Tiếp theo):** Khởi tạo Vite + TypeScript trong thư mục hiện tại (giữ nguyên `README.md` và `AGENTS.md`), xây dựng hoàn chỉnh engine đồ họa 3D ASCII 5 trạng thái trên Canvas + HUD nhỏ góc màn hình, điều khiển bằng phím tắt `1`–`5`.
+- [ ] **Milestone 2:** Tích hợp Webcam + `@mediapipe/tasks-vision` Hand Landmarker (hiển thị khung xương 21 điểm khớp ở góc màn hình) và bộ nhận diện 5 cử chỉ tay.
+- [ ] **Milestone 3:** Thêm cơ chế chống nhiễu cử chỉ (debounce/giữ cử chỉ 0.5s), làm mượt chuyển cảnh nâng cao và nhạc nền Giáng sinh (có nút bật/tắt tiếng).
+- [ ] **Milestone 4:** Tinh chỉnh thẩm mỹ, tối ưu FPS và đóng gói bản hoàn chỉnh (`npm run build`).
+
+> **Trạng thái hiện tại:** Đã xong bước chuẩn bị cấu trúc thư mục và tài liệu. Đang chờ người dùng ra lệnh bắt đầu **Milestone 1**.
+
+---
+
+## 6. Quy tắc bắt buộc cho mọi Agent
+1. **KHÔNG** tự ý chạy bất kỳ lệnh `git` nào (`git init`, `git add`, `git commit`, `git push`, `git status`...) — người dùng tự quản lý Git.
+2. **Làm cuốn chiếu từng Milestone**, chỉ code đúng phạm vi của Milestone đang được giao.
+3. Sau khi hoàn thành mỗi Milestone (hoặc có thay đổi kiến trúc quan trọng), **cập nhật lại mục 5 (Tiến độ hiện tại)** trong file `AGENTS.md` này để giữ ngữ cảnh chính xác cho các phiên làm việc tiếp theo.

@@ -5,15 +5,16 @@ Dự án cây thông Noel 3D phong cách nghệ thuật ký tự (ASCII Art) ch�
 ## ✨ Tính năng chính (Dự kiến)
 - **Dựng hình 3D ASCII:** Hiển thị cây thông, hộp quà, ngôi sao và tuần lộc bằng hệ thống ký tự động.
 - **Nhận diện cử chỉ tay thời gian thực (Webcam):** Sử dụng MediaPipe Hand Tracking (21 điểm khớp xương) không cần cài đặt phần mềm ngoài.
-- **Tương tác đa trạng thái:**
-  - 🖐️ **Xòe 1 bàn tay:** Khởi tạo mặt nền tuyết xoay tròn.
-  - ☝️ **Xoay / Giơ 1 ngón trỏ:** Dựng cây thông xoắn ốc & bật đèn nháy đa sắc màu.
-  - 🙌 **Xòe cả 2 bàn tay:** Xuất hiện các hộp quà dưới gốc cây.
-  - 🫶 **Chụm tay hình trái tim:** Hiển thị chú tuần lộc phát sáng và tăng mật độ tuyết rơi.
+- **Tương tác đa trạng thái (5 trạng thái lũy tiến):**
+  1. 🖐️ **Xòe 1 bàn tay (Phím `1`):** Mặt đất tuyết xoay tròn với các vòng ký tự đồng tâm.
+  2. 🌀 **Xoay ngón trỏ (Phím `2`):** Dựng cây thông Noel 3D xoắn ốc + ngôi sao phát sáng trên đỉnh.
+  3. ☝️ **Giơ 1 ngón trỏ (Phím `3`):** Bật hệ thống đèn nháy đa sắc màu dọc tán cây.
+  4. 🙌 **Xòe cả 2 bàn tay (Phím `4`):** Xuất hiện các hộp quà 3D dưới gốc cây.
+  5. 🫶 **Chụm 2 tay hình trái tim (Phím `5`):** Hiển thị chú tuần lộc phát sáng và tăng mạnh mật độ tuyết rơi.
 
 ## 🛠️ Công nghệ sử dụng
-- **Frontend & Graphics:** HTML5, JavaScript / TypeScript, Vite, Three.js (hoặc HTML5 Canvas)
-- **AI Hand Tracking:** `@mediapipe/tasks-vision`
+- **Frontend & Graphics:** TypeScript, Vite, HTML5 Canvas 2D thuần (tự xây dựng engine chiếu phối cảnh 3D -> 2D, Z-sorting & hiệu ứng glow)
+- **AI Hand Tracking:** `@mediapipe/tasks-vision` (MediaPipe Hand Landmarker — 21 điểm khớp xương)
 - **AI Coding Assistant:** Claude Code & Antigravity
 
 ## 🚀 Cài đặt & Chạy thử (Local)
