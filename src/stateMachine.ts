@@ -55,11 +55,11 @@ export class StateMachine {
     const targetReindeer = s >= 5 ? 1 : 0;
     const targetSnow = s >= 5 ? 1 : 0.22;
 
-    this.progress.ground = damp(this.progress.ground, targetGround, 4.5, clampedDt);
-    this.progress.tree = damp(this.progress.tree, targetTree, 2.4, clampedDt);
-    this.progress.lights = damp(this.progress.lights, targetLights, 3.8, clampedDt);
-    this.progress.gifts = damp(this.progress.gifts, targetGifts, 3.2, clampedDt);
-    this.progress.reindeer = damp(this.progress.reindeer, targetReindeer, 2.8, clampedDt);
-    this.progress.snowIntensity = damp(this.progress.snowIntensity, targetSnow, 2.5, clampedDt);
+    this.progress.ground = damp(this.progress.ground, targetGround, 4.2, clampedDt);
+    this.progress.tree = damp(this.progress.tree, targetTree, 2.2, clampedDt);
+    this.progress.lights = damp(this.progress.lights, targetLights, 3.2, clampedDt);
+    this.progress.gifts = damp(this.progress.gifts, targetGifts, 2.8, clampedDt);
+    this.progress.reindeer = damp(this.progress.reindeer, targetReindeer, 2.4, clampedDt);
+    this.progress.snowIntensity = damp(this.progress.snowIntensity, targetSnow, 2.0, clampedDt);
   }
 }

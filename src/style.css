@@ -162,9 +162,16 @@ body {
   gap: 7px;
 }
 
-.hud-cam-btn {
+.hud-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.hud-cam-btn,
+.hud-music-btn {
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px 8px;
   border-radius: 7px;
   border: 1px solid rgba(56, 189, 248, 0.35);
   background: rgba(14, 165, 233, 0.16);
@@ -194,6 +201,22 @@ body {
   cursor: wait;
 }
 
+.hud-music-btn {
+  border-color: rgba(250, 204, 21, 0.35);
+  background: rgba(234, 179, 8, 0.14);
+  color: #fef9c3;
+}
+
+.hud-music-btn:hover {
+  background: rgba(234, 179, 8, 0.25);
+}
+
+.hud-music-btn.is-active {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.2);
+  color: #ecfdf5;
+}
+
 .hud-live-status {
   font-size: 11px;
   line-height: 1.4;
@@ -203,6 +226,21 @@ body {
 
 .hud-live-status.is-error {
   color: #fca5a5;
+}
+
+.hud-hold-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.hud-hold-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+  transition: width 0.06s linear;
 }
 
 /* Bottom-right mirrored camera preview */

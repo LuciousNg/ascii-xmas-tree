@@ -17,13 +17,13 @@ export const STATES_META: readonly StateMeta[] = [
   {
     id: 2,
     name: 'Dựng cây thông',
-    gesture: 'Xoay ngón trỏ',
+    gesture: '1 tay xòe + 1 tay giơ/xoay ngón trỏ',
     description: 'Luồng hạt xoắn ốc dựng cây thông 3D & ngôi sao đỉnh',
   },
   {
     id: 3,
     name: 'Thắp sáng & Trang trí',
-    gesture: 'Giơ 1 ngón trỏ',
+    gesture: 'Chụm ngón cái & trỏ (🫰)',
     description: 'Bật hệ thống đèn nháy đa sắc dọc tán cây',
   },
   {
@@ -35,7 +35,7 @@ export const STATES_META: readonly StateMeta[] = [
   {
     id: 5,
     name: 'Tuần lộc & Bão tuyết',
-    gesture: 'Chụm 2 tay trái tim',
+    gesture: 'Chụm 2 tay trái tim (🫶)',
     description: 'Tuần lộc phát sáng rực rỡ giữa bão tuyết đêm đông',
   },
 ] as const;

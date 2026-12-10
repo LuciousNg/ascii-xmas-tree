@@ -25,10 +25,10 @@ Tài liệu này giúp bất kỳ AI coding agent nào tiếp nhận dự án đ
 ## 3. Kịch bản 5 Trạng thái (State Machine)
 Các trạng thái chuyển đổi mượt mà theo hướng nội suy (interpolation, không giật cục):
 1. **Trạng thái 1 — Mặt đất** *(Phím `1` | Cử chỉ: Xòe 1 bàn tay)*: Đĩa tròn mặt đất cấu tạo từ các vòng ký tự đồng tâm xoay nhẹ + tuyết rơi lác đác.
-2. **Trạng thái 2 — Dựng cây thông** *(Phím `2` | Cử chỉ: Xoay ngón trỏ)*: Giữ mặt đất + luồng hạt ánh sáng xoắn ốc từ dưới lên dựng thành cây thông Noel 3D xoay tròn + ngôi sao lớn phát sáng trên đỉnh.
-3. **Trạng thái 3 — Thắp sáng & Trang trí** *(Phím `3` | Cử chỉ: Giơ 1 ngón trỏ)*: Bật hệ thống đèn nháy đa sắc màu (đỏ, vàng, xanh lá, xanh dương, tím...) nhấp nháy dọc các tầng tán cây.
-4. **Trạng thái 4 — Hộp quà** *(Phím `4` | Cử chỉ: Xòe cả 2 bàn tay)*: Xuất hiện các hộp quà 3D vẽ bằng ký tự đặt xung quanh gốc cây.
-5. **Trạng thái 5 — Tuần lộc & Bão tuyết** *(Phím `5` | Cử chỉ: Chụm 2 tay tạo hình trái tim)*: Xuất hiện hình chú tuần lộc phát sáng ở trung tâm/phía trước cây thông và tăng mạnh mật độ tuyết rơi rực rỡ.
+2. **Trạng thái 2 — Dựng cây thông** *(Phím `2` | Cử chỉ: 1 tay xòe + 1 tay giơ/xoay ngón trỏ)*: Giữ mặt đất + luồng hạt ánh sáng xoắn ốc từ dưới lên dựng thành cây thông Noel 3D xoay tròn + ngôi sao lớn phát sáng trên đỉnh.
+3. **Trạng thái 3 — Thắp sáng & Trang trí** *(Phím `3` | Cử chỉ: Chụm ngón cái & ngón trỏ 🫰)*: Bật hệ thống đèn nháy đa sắc màu (đỏ, vàng, xanh lá, xanh dương, tím...) nhấp nháy dọc các tầng tán cây.
+4. **Trạng thái 4 — Hộp quà** *(Phím `4` | Cử chỉ: Xòe cả 2 bàn tay tách nhau)*: Xuất hiện các hộp quà 3D vẽ bằng ký tự đặt xung quanh gốc cây.
+5. **Trạng thái 5 — Tuần lộc & Bão tuyết** *(Phím `5` | Cử chỉ: Chụm 2 tay tạo hình trái tim 🫶)*: Xuất hiện hình chú tuần lộc phát sáng ở trung tâm/phía trước cây thông và tăng mạnh mật độ tuyết rơi rực rỡ.
 
 ---
 
@@ -61,10 +61,10 @@ src/
 - [x] **Bước chuẩn bị (Pre-M1):** Đã tạo khung thư mục `src/`, `public/`, soạn `AGENTS.md` và cập nhật `README.md`.
 - [x] **Milestone 1:** Đã khởi tạo Vite + TypeScript (giữ nguyên `README.md`), xây dựng hoàn chỉnh engine đồ họa 3D ASCII 5 trạng thái trên Canvas 2D + HUD góc màn hình, điều khiển bằng phím `1`–`5` và click HUD (`npm run build` pass).
 - [x] **Milestone 2:** Đã cài `@mediapipe/tasks-vision`, tích hợp Webcam + `HandLandmarker` (kèm WASM tại `public/wasm/`, GPU delegate với fallback CPU, preview lật gương 21 khớp xương ở góc dưới phải) và bộ nhận diện 5 cử chỉ tay `src/gestureRecognizer.ts` (`npm run build` pass).
-- [ ] **Milestone 3 (Tiếp theo):** Thêm cơ chế chống nhiễu cử chỉ (debounce/giữ cử chỉ 0.5s), làm mượt chuyển cảnh nâng cao và nhạc nền Giáng sinh (có nút bật/tắt tiếng).
-- [ ] **Milestone 4:** Tinh chỉnh thẩm mỹ, tối ưu FPS và đóng gói bản hoàn chỉnh (`npm run build`).
+- [x] **Milestone 3:** Đã chuẩn hóa lại 5 cử chỉ theo video tham chiếu (phân tách rõ Trạng thái 2 = 1 tay xòe + 1 tay trỏ và Trạng thái 3 = 🫰), bổ sung `GestureStabilizer` (giữ 0.5s chống nhiễu + thanh tiến trình trên HUD), làm mượt chuyển cảnh `smoothstep`, và thêm bộ tổng hợp nhạc Giáng sinh Web Audio API (`src/audio/audioController.ts`) kèm nút Bật/Tắt nhạc (`npm run build` pass).
+- [ ] **Milestone 4 (Tiếp theo):** Tinh chỉnh thẩm mỹ, tối ưu FPS và đóng gói bản hoàn chỉnh (`npm run build`).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Milestone 2** và kiểm tra `npm run build` thành công. Đang chờ người dùng kiểm thử Webcam/5 cử chỉ và ra lệnh bắt đầu **Milestone 3**.
+> **Trạng thái hiện tại:** Đã hoàn thành **Milestone 3** và kiểm tra `npm run build` thành công. Đang chờ người dùng kiểm thử và ra lệnh bắt đầu **Milestone 4**.
 
 ---
 

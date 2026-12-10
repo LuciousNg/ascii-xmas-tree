@@ -6,6 +6,13 @@ export interface GestureResult {
   label: string;
 }
 
+export interface StabilizedGestureResult {
+  rawState: StateId | null;
+  confirmedState: StateId | null;
+  label: string;
+  holdProgress: number; // 0..1
+}
+
 interface Point2D {
   x: number;
   y: number;
@@ -21,9 +28,7 @@ interface FingerStates {
 }
 
 function dist2D(a: Point2D, b: Point2D): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return Math.hypot(dx, dy);
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 function getPalmSize(lm: NormalizedLandmark[]): number {
@@ -37,12 +42,12 @@ function analyzeFingers(lm: NormalizedLandmark[], palmSize: number): FingerState
     const wristToTip = dist2D(wrist, lm[tipIdx]);
     const wristToPip = dist2D(wrist, lm[pipIdx]);
     const mcpToTip = dist2D(lm[mcpIdx], lm[tipIdx]);
-    return wristToTip > wristToPip * 1.12 && mcpToTip > palmSize * 0.52;
+    return wristToTip > wristToPip * 1.1 && mcpToTip > palmSize * 0.5;
   };
 
   const thumb =
-    dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.08 &&
-    dist2D(lm[4], lm[5]) > palmSize * 0.42;
+    dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.07 &&
+    dist2D(lm[4], lm[5]) > palmSize * 0.4;
 
   const index = isExtended(5, 6, 8);
   const middle = isExtended(9, 10, 12);
@@ -53,128 +58,156 @@ function analyzeFingers(lm: NormalizedLandmark[], palmSize: number): FingerState
   return { thumb, index, middle, ring, pinky, total };
 }
 
+/** State 3: Single-hand finger heart / pinch (🫰) — thumb #4 & index #8 pinched, other 3 curled */
+function isFingerHeart(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
+  const pinchDist = dist2D(lm[4], lm[8]) / palmSize;
+  const othersCurled = !f.middle && !f.ring && !f.pinky;
+  return pinchDist < 0.42 && othersCurled;
+}
+
+/** Open hand: at least 4 fingers extended (including middle & ring so it's clearly open) */
+function isOpenHand(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
+  if (isFingerHeart(lm, palmSize, f)) return false;
+  return f.total >= 4 && f.middle && f.ring;
+}
+
+/** Index pointing hand for State 2: index extended, middle/ring/pinky curled, not pinched (🫰) */
+function isIndexPointing(lm: NormalizedLandmark[], palmSize: number, f: FingerStates): boolean {
+  const pinchDist = dist2D(lm[4], lm[8]) / palmSize;
+  return f.index && !f.middle && !f.ring && !f.pinky && pinchDist >= 0.42;
+}
+
 export class GestureRecognizer {
-  private readonly indexHistory: Point2D[] = [];
-  private readonly maxHistory = 22;
-
-  public reset(): void {
-    this.indexHistory.length = 0;
-  }
-
   public recognize(hands: NormalizedLandmark[][]): GestureResult {
     if (hands.length === 0) {
-      this.reset();
       return { state: null, label: 'Không thấy tay' };
     }
 
-    // Two-hand gestures (State 5 & State 4)
+    // Two-hand gestures (Priority: State 5 -> State 2 -> State 4)
     if (hands.length >= 2) {
-      this.reset();
       const h1 = hands[0];
       const h2 = hands[1];
       const palm1 = getPalmSize(h1);
       const palm2 = getPalmSize(h2);
       const avgPalm = (palm1 + palm2) / 2;
 
-      // State 5: Heart shape with 2 hands (index tips close + thumb tips close + index above thumb)
+      // 1. State 5: Two-hand heart (🫶) — both index tips close & both thumb tips close
       const indexDist = dist2D(h1[8], h2[8]) / avgPalm;
       const thumbDist = dist2D(h1[4], h2[4]) / avgPalm;
       const avgIndexY = (h1[8].y + h2[8].y) / 2;
       const avgThumbY = (h1[4].y + h2[4].y) / 2;
 
-      if (indexDist < 0.72 && thumbDist < 0.72 && avgIndexY < avgThumbY - 0.02) {
-        return { state: 5, label: 'Chụm 2 tay trái tim' };
+      if (indexDist < 0.78 && thumbDist < 0.78 && avgIndexY < avgThumbY - 0.015) {
+        return { state: 5, label: 'Chụm 2 tay trái tim (🫶)' };
       }
 
-      // State 4: Both hands open (>= 4 fingers extended per hand, total >= 8)
       const f1 = analyzeFingers(h1, palm1);
       const f2 = analyzeFingers(h2, palm2);
-      if (f1.total >= 4 && f2.total >= 4 && f1.total + f2.total >= 8) {
+
+      // 2. State 2: One open hand + one index-pointing/circling hand
+      const h1Open = isOpenHand(h1, palm1, f1);
+      const h2Open = isOpenHand(h2, palm2, f2);
+      const h1Point = isIndexPointing(h1, palm1, f1);
+      const h2Point = isIndexPointing(h2, palm2, f2);
+
+      if ((h1Open && h2Point) || (h2Open && h1Point)) {
+        return { state: 2, label: '1 tay xòe + 1 tay giơ ngón trỏ' };
+      }
+
+      // 3. State 4: Both hands open and separated
+      const handsSeparation = dist2D(h1[9], h2[9]) / avgPalm;
+      if (h1Open && h2Open && handsSeparation > 1.0) {
         return { state: 4, label: 'Xòe cả 2 bàn tay' };
+      }
+
+      // If one hand is doing 🫰 while the other is relaxed/incidental, still allow State 3
+      if (isFingerHeart(h1, palm1, f1) || isFingerHeart(h2, palm2, f2)) {
+        return { state: 3, label: 'Chụm ngón cái & trỏ (🫰)' };
       }
 
       return { state: null, label: 'Chưa khớp cử chỉ 2 tay' };
     }
 
-    // Single-hand gestures (State 1, State 2, State 3)
+    // Single-hand gestures (Priority: State 3 🫰 -> State 1 open hand)
     const lm = hands[0];
     const palmSize = getPalmSize(lm);
     const fingers = analyzeFingers(lm, palmSize);
 
-    // State 1: One open hand (all 5 fingers extended)
-    if (fingers.total === 5) {
-      this.reset();
+    // State 3: Finger heart / pinch (🫰)
+    if (isFingerHeart(lm, palmSize, fingers)) {
+      return { state: 3, label: 'Chụm ngón cái & trỏ (🫰)' };
+    }
+
+    // State 1: Single open hand
+    if (isOpenHand(lm, palmSize, fingers)) {
       return { state: 1, label: 'Xòe 1 bàn tay' };
     }
 
-    // Pointing with index finger only (middle, ring, pinky curled)
-    if (fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky) {
-      this.indexHistory.push({ x: lm[8].x, y: lm[8].y });
-      if (this.indexHistory.length > this.maxHistory) {
-        this.indexHistory.shift();
-      }
-
-      // Check circular / arc motion over recent ~18-22 frames -> State 2
-      if (this.indexHistory.length >= 12) {
-        const { span, angularSweep } = this.analyzeTrajectory(this.indexHistory, palmSize);
-        if (span > 0.35 && Math.abs(angularSweep) > 1.35) {
-          return { state: 2, label: 'Xoay ngón trỏ' };
-        }
-      }
-
-      // Check still pointing over recent ~15 frames -> State 3
-      const recentSlice = this.indexHistory.slice(-15);
-      const { span: recentSpan } = this.analyzeTrajectory(recentSlice, palmSize);
-      if (recentSpan < 0.22) {
-        return { state: 3, label: 'Giơ 1 ngón trỏ' };
-      }
-
-      return { state: null, label: 'Đang di chuyển ngón trỏ...' };
-    }
-
-    this.reset();
     return { state: null, label: 'Chưa nhận diện cử chỉ' };
   }
+}
 
-  private analyzeTrajectory(
-    points: readonly Point2D[],
-    palmSize: number
-  ): { span: number; angularSweep: number } {
-    if (points.length < 2) {
-      return { span: 0, angularSweep: 0 };
+/**
+ * Debounces raw per-frame gesture predictions so a state only triggers
+ * after holding the same gesture steadily for `holdDurationMs` (default 500ms).
+ */
+export class GestureStabilizer {
+  private readonly holdDurationMs: number;
+  private readonly missGraceMs: number;
+
+  private candidateState: StateId | null = null;
+  private candidateStartMs = 0;
+  private lastMatchMs = 0;
+
+  constructor(holdDurationMs = 500, missGraceMs = 140) {
+    this.holdDurationMs = holdDurationMs;
+    this.missGraceMs = missGraceMs;
+  }
+
+  public reset(): void {
+    this.candidateState = null;
+    this.candidateStartMs = 0;
+    this.lastMatchMs = 0;
+  }
+
+  public update(raw: GestureResult, nowMs = performance.now()): StabilizedGestureResult {
+    if (raw.state === null) {
+      if (this.candidateState !== null && nowMs - this.lastMatchMs > this.missGraceMs) {
+        this.reset();
+      }
+      const progress =
+        this.candidateState !== null
+          ? Math.min(1, (nowMs - this.candidateStartMs) / this.holdDurationMs)
+          : 0;
+      return {
+        rawState: null,
+        confirmedState: null,
+        label: raw.label,
+        holdProgress: progress,
+      };
     }
 
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    let sumX = 0;
-    let sumY = 0;
-
-    for (const p of points) {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
-      sumX += p.x;
-      sumY += p.y;
+    if (raw.state !== this.candidateState) {
+      this.candidateState = raw.state;
+      this.candidateStartMs = nowMs;
+      this.lastMatchMs = nowMs;
+      return {
+        rawState: raw.state,
+        confirmedState: null,
+        label: raw.label,
+        holdProgress: 0,
+      };
     }
 
-    const cx = sumX / points.length;
-    const cy = sumY / points.length;
-    const span = Math.hypot(maxX - minX, maxY - minY) / palmSize;
+    this.lastMatchMs = nowMs;
+    const elapsed = nowMs - this.candidateStartMs;
+    const holdProgress = Math.min(1, elapsed / this.holdDurationMs);
 
-    let angularSweep = 0;
-    let prevAngle = Math.atan2(points[0].y - cy, points[0].x - cx);
-    for (let i = 1; i < points.length; i++) {
-      const angle = Math.atan2(points[i].y - cy, points[i].x - cx);
-      let delta = angle - prevAngle;
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
-      angularSweep += delta;
-      prevAngle = angle;
-    }
-
-    return { span, angularSweep };
+    return {
+      rawState: raw.state,
+      confirmedState: holdProgress >= 1 ? raw.state : null,
+      label: raw.label,
+      holdProgress,
+    };
   }
 }

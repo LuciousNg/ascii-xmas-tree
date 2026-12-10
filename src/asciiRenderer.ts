@@ -20,6 +20,11 @@ interface ProjectedParticle {
 const BG_COLOR = '#07090d';
 const FONT_FAMILY = "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace";
 
+function smoothstep(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+}
+
 export class AsciiRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -161,20 +166,21 @@ export class AsciiRenderer {
         size *= starReveal * pulse;
         alpha *= starReveal;
       } else if (p.group === 'lights') {
+        const l = smoothstep(progress.lights);
         const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.8 + p.phase));
-        alpha *= progress.lights * twinkle;
-        size *= 0.85 + 0.3 * twinkle;
-        glow *= twinkle;
+        alpha *= l * twinkle;
+        size *= (0.7 + 0.3 * l) * (0.85 + 0.3 * twinkle);
+        glow *= l * twinkle;
       } else if (p.group === 'gifts') {
-        const g = progress.gifts;
-        y -= (1 - g) * 22;
+        const g = smoothstep(progress.gifts);
+        y -= (1 - g) * 20;
         alpha *= g;
-        size *= 0.6 + 0.4 * g;
+        size *= 0.65 + 0.35 * g;
       } else if (p.group === 'reindeer') {
-        const r = progress.reindeer;
-        y += Math.sin(this.elapsed * 2.2 + p.phase * 0.2) * 1.2 - (1 - r) * 18;
+        const r = smoothstep(progress.reindeer);
+        y += Math.sin(this.elapsed * 2.2 + p.phase * 0.2) * 1.2 - (1 - r) * 16;
         alpha *= r;
-        size *= 0.75 + 0.25 * r;
+        size *= 0.72 + 0.28 * r;
       } else if (p.group === 'snow') {
         alpha *= 0.5 + 0.5 * progress.snowIntensity;
       }

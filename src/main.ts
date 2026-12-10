@@ -1,6 +1,7 @@
 import './style.css';
 import { AsciiRenderer } from './asciiRenderer';
-import { GestureRecognizer } from './gestureRecognizer';
+import { AudioController } from './audio/audioController';
+import { GestureRecognizer, GestureStabilizer } from './gestureRecognizer';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
@@ -8,7 +9,9 @@ import { STATES_META, StateId } from './types';
 
 interface HudRefs {
   cameraToggleBtn: HTMLButtonElement;
+  musicToggleBtn: HTMLButtonElement;
   liveStatusEl: HTMLElement;
+  holdFillEl: HTMLElement;
 }
 
 function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
@@ -25,11 +28,19 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
       </div>
       <div class="hud-controls" id="hud-controls"></div>
       <div class="hud-camera-section">
-        <button type="button" class="hud-cam-btn" id="camera-toggle-btn">
-          Bật Camera
-        </button>
+        <div class="hud-action-row">
+          <button type="button" class="hud-cam-btn" id="camera-toggle-btn">
+            Bật Camera
+          </button>
+          <button type="button" class="hud-music-btn" id="music-toggle-btn">
+            Bật nhạc
+          </button>
+        </div>
         <div class="hud-live-status" id="hud-live-status">
           Camera: Đang khởi tạo...
+        </div>
+        <div class="hud-hold-track" aria-hidden="true">
+          <div class="hud-hold-fill" id="hud-hold-fill"></div>
         </div>
       </div>
     </div>
@@ -40,7 +51,9 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
   const gestureEl = root.querySelector<HTMLElement>('#hud-gesture-hint')!;
   const controlsEl = root.querySelector<HTMLElement>('#hud-controls')!;
   const cameraToggleBtn = root.querySelector<HTMLButtonElement>('#camera-toggle-btn')!;
+  const musicToggleBtn = root.querySelector<HTMLButtonElement>('#music-toggle-btn')!;
   const liveStatusEl = root.querySelector<HTMLElement>('#hud-live-status')!;
+  const holdFillEl = root.querySelector<HTMLElement>('#hud-hold-fill')!;
 
   const buttons = new Map<StateId, HTMLButtonElement>();
 
@@ -68,7 +81,7 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
     }
   });
 
-  return { cameraToggleBtn, liveStatusEl };
+  return { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl };
 }
 
 function bootstrap(): void {
@@ -86,24 +99,35 @@ function bootstrap(): void {
   const renderer = new AsciiRenderer(canvas);
   const keyboard = new KeyboardController(stateMachine);
   const gestureRecognizer = new GestureRecognizer();
-  const { cameraToggleBtn, liveStatusEl } = createHud(hudRoot, stateMachine);
+  const gestureStabilizer = new GestureStabilizer(500, 140);
+  const audioController = new AudioController();
+
+  const { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl } = createHud(
+    hudRoot,
+    stateMachine
+  );
 
   let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Đã tắt', handCount: 0 };
   let latestGestureLabel = 'Không thấy tay';
+  let latestHoldProgress = 0;
 
   const updateLiveStatusLine = () => {
     if (latestStatus.state === 'running') {
       liveStatusEl.classList.remove('is-error');
       liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | Cử chỉ: ${latestGestureLabel}`;
+      holdFillEl.style.width = `${Math.round(latestHoldProgress * 100)}%`;
     } else if (latestStatus.state === 'loading') {
       liveStatusEl.classList.remove('is-error');
       liveStatusEl.textContent = `Camera: ${latestStatus.message}`;
+      holdFillEl.style.width = '0%';
     } else if (latestStatus.state === 'error') {
       liveStatusEl.classList.add('is-error');
       liveStatusEl.textContent = `Camera: ${latestStatus.message} (Dùng phím 1–5)`;
+      holdFillEl.style.width = '0%';
     } else {
       liveStatusEl.classList.remove('is-error');
       liveStatusEl.textContent = 'Camera: Đã tắt | Dùng phím 1–5';
+      holdFillEl.style.width = '0%';
     }
   };
 
@@ -111,10 +135,16 @@ function bootstrap(): void {
     videoEl,
     overlayCanvas,
     onLandmarks: (hands) => {
-      const result = gestureRecognizer.recognize(hands);
-      latestGestureLabel = result.label;
-      if (result.state !== null) {
-        stateMachine.setState(result.state);
+      const raw = gestureRecognizer.recognize(hands);
+      const stabilized = gestureStabilizer.update(raw);
+      latestGestureLabel = stabilized.label;
+      latestHoldProgress =
+        stabilized.rawState !== null && stabilized.rawState !== stateMachine.getState()
+          ? stabilized.holdProgress
+          : 0;
+
+      if (stabilized.confirmedState !== null) {
+        stateMachine.setState(stabilized.confirmedState);
       }
       updateLiveStatusLine();
     },
@@ -127,14 +157,15 @@ function bootstrap(): void {
       cameraToggleBtn.disabled = isLoading;
       cameraToggleBtn.classList.toggle('is-active', isRunning);
       cameraToggleBtn.textContent = isLoading
-        ? 'Đang mở Camera...'
+        ? 'Đang mở...'
         : isRunning
           ? 'Tắt Camera'
           : 'Bật Camera';
 
       if (!isRunning) {
-        gestureRecognizer.reset();
+        gestureStabilizer.reset();
         latestGestureLabel = 'Không thấy tay';
+        latestHoldProgress = 0;
       }
       updateLiveStatusLine();
     },
@@ -146,6 +177,13 @@ function bootstrap(): void {
     } else {
       void handTracker.start();
     }
+  });
+
+  musicToggleBtn.addEventListener('click', () => {
+    void audioController.toggle().then((isPlaying) => {
+      musicToggleBtn.classList.toggle('is-active', isPlaying);
+      musicToggleBtn.textContent = isPlaying ? 'Tắt nhạc' : 'Bật nhạc';
+    });
   });
 
   // Auto-request webcam on startup (falls back gracefully to keyboard 1-5 on error/denial)
@@ -168,6 +206,7 @@ function bootstrap(): void {
 
   window.addEventListener('beforeunload', () => {
     cancelAnimationFrame(rafId);
+    audioController.destroy();
     handTracker.destroy();
     keyboard.destroy();
     renderer.destroy();
