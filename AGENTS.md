@@ -41,6 +41,8 @@ src/
 ├── stateMachine.ts             # Quản lý 5 trạng thái + nội suy mượt (exponential damping)
 ├── asciiRenderer.ts            # HTML5 Canvas 2D renderer: chiếu phối cảnh 3D->2D, Z-sorting, additive glow
 ├── inputKeyboard.ts            # [M1] Điều khiển chuyển trạng thái bằng phím 1-5
+├── handTracker.ts              # [M2] Webcam + MediaPipe Hand Landmarker + vẽ 21 khớp xương
+├── gestureRecognizer.ts        # [M2] Nhận diện 5 cử chỉ tay chuẩn hóa theo kích thước lòng bàn tay
 ├── scenes/
 │   ├── groundLayer.ts          # Trạng thái 1: Đĩa mặt đất đồng tâm
 │   ├── treeLayer.ts            # Trạng thái 2: Cây thông xoắn ốc 3D + ngôi sao đỉnh
@@ -48,9 +50,6 @@ src/
 │   ├── giftsLayer.ts           # Trạng thái 4: 5 hộp quà 3D thắt nơ quanh gốc cây
 │   ├── reindeerLayer.ts        # Trạng thái 5: Tuần lộc 3D phát sáng (kèm mũi đỏ Rudolph)
 │   └── snowSystem.ts           # Hệ thống tuyết rơi 3D (mật độ & tốc độ tăng mạnh ở trạng thái 5)
-├── input/
-│   ├── handTracker.ts          # [M2] Webcam + MediaPipe Hand Landmarker + vẽ 21 khớp xương
-│   └── gestureRecognizer.ts    # [M2-M3] Nhận diện 5 cử chỉ + debounce/giữ 0.5s
 └── audio/
     └── audioController.ts      # [M3] Nhạc nền Giáng sinh & nút bật/tắt tiếng
 ```
@@ -61,11 +60,11 @@ src/
 
 - [x] **Bước chuẩn bị (Pre-M1):** Đã tạo khung thư mục `src/`, `public/`, soạn `AGENTS.md` và cập nhật `README.md`.
 - [x] **Milestone 1:** Đã khởi tạo Vite + TypeScript (giữ nguyên `README.md`), xây dựng hoàn chỉnh engine đồ họa 3D ASCII 5 trạng thái trên Canvas 2D + HUD góc màn hình, điều khiển bằng phím `1`–`5` và click HUD (`npm run build` pass).
-- [ ] **Milestone 2 (Tiếp theo):** Tích hợp Webcam + `@mediapipe/tasks-vision` Hand Landmarker (hiển thị khung xương 21 điểm khớp ở góc màn hình) và bộ nhận diện 5 cử chỉ tay.
-- [ ] **Milestone 3:** Thêm cơ chế chống nhiễu cử chỉ (debounce/giữ cử chỉ 0.5s), làm mượt chuyển cảnh nâng cao và nhạc nền Giáng sinh (có nút bật/tắt tiếng).
+- [x] **Milestone 2:** Đã cài `@mediapipe/tasks-vision`, tích hợp Webcam + `HandLandmarker` (kèm WASM tại `public/wasm/`, GPU delegate với fallback CPU, preview lật gương 21 khớp xương ở góc dưới phải) và bộ nhận diện 5 cử chỉ tay `src/gestureRecognizer.ts` (`npm run build` pass).
+- [ ] **Milestone 3 (Tiếp theo):** Thêm cơ chế chống nhiễu cử chỉ (debounce/giữ cử chỉ 0.5s), làm mượt chuyển cảnh nâng cao và nhạc nền Giáng sinh (có nút bật/tắt tiếng).
 - [ ] **Milestone 4:** Tinh chỉnh thẩm mỹ, tối ưu FPS và đóng gói bản hoàn chỉnh (`npm run build`).
 
-> **Trạng thái hiện tại:** Đã hoàn thành **Milestone 1** và kiểm tra `npm run build` thành công. Đang chờ người dùng kiểm thử `npm run dev` và ra lệnh bắt đầu **Milestone 2**.
+> **Trạng thái hiện tại:** Đã hoàn thành **Milestone 2** và kiểm tra `npm run build` thành công. Đang chờ người dùng kiểm thử Webcam/5 cử chỉ và ra lệnh bắt đầu **Milestone 3**.
 
 ---
 

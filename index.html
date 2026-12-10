@@ -8,6 +8,13 @@
   <body>
     <canvas id="scene"></canvas>
     <div id="hud"></div>
+    <div id="camera-widget" class="camera-widget is-hidden">
+      <div class="camera-stage">
+        <video id="webcam" playsinline muted></video>
+        <canvas id="hand-overlay"></canvas>
+      </div>
+      <div class="camera-caption">Hand Tracking · 21 Landmarks</div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
