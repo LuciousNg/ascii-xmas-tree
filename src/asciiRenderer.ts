@@ -5,7 +5,9 @@ import {
   GROUND_COLORS,
   GROUND_GLYPHS,
   GROUND_RADIUS,
-  groundSample,
+  groundField,
+  groundLevel,
+  groundShadow,
   SPROUT_ART,
   SPROUT_COLORS,
   SPROUT_STEM_COLOR,
@@ -73,7 +75,7 @@ const QUALITY_MAX_SCALE = 1.8;
 
 const SKY_STAR_COLOR = '#EEF2FF';
 const SKY_SNOW_COLOR = '#DCE8FF';
-const MOON_COLORS = ['#6E6650', '#A89A6C', '#E0CF92', '#FFF0C2'] as const;
+const MOON_COLORS = ['#857C62', '#C8B987', '#F3E3A6', '#FFF7D9'] as const;
 const MOON_RAMP = ['.', ':', '*', '#', '@'] as const;
 const DROP_COLORS = ['#DFF6FF', '#8FCFF5'] as const;
 const STAR_CORE = '#FFF4C4';
@@ -82,6 +84,12 @@ const STAR_DIM = '#B9A56A';
 const SWEEP_PALETTE = ['#D9D3F0', '#B4A8DE', '#A8BCE3', '#DDB2CB', '#BFB3E0', '#A6CFDA'] as const;
 const SPARK_COLOR = '#EAF6FF';
 const ORNAMENT_LIGHT = '#FF7A86';
+/**
+ * Ground field lookup in polar form around the tree's axis: a cell keeps its radius as the
+ * ground turns and only slides along the angle, so nothing flickers. Rings 1 world unit apart.
+ */
+const GROUND_TEX_RINGS = Math.ceil(GROUND_RADIUS * 1.06) + 1;
+const GROUND_TEX_ANGLES = 1024;
 const DECORATION_SEED = 9871;
 const DECORATION_COUNT = 24;
 /** [dark, lit] for each decoration kind; the last kind is a small star, not a ball. */
@@ -167,13 +175,22 @@ export class AsciiRenderer {
   // Ground: per-cell values that only change with the grid, and the drawn cache.
   private groundValid = false;
   private groundKey = '';
+  /** Ground cells (indices into the grid) and, per cell, radius, depth and world point. */
+  private groundCells = new Int32Array(0);
   private groundR01 = new Float32Array(0);
   private groundDepthAll = new Float32Array(0);
-  private groundLevel = new Int8Array(0);
-  private groundTuft = new Int8Array(0);
-  private groundGx = new Float32Array(0);
-  private groundGz = new Float32Array(0);
+  /** Per ground cell: its ring in the lookup, its world angle in lookup steps, its shadow. */
+  private groundRing = new Int16Array(0);
+  private groundAngle = new Float32Array(0);
+  private groundShade = new Float32Array(0);
+  /** Sprite drawn in each grid cell of the ground canvas (-1 none), to redraw only changes. */
+  private groundDrawn = new Int32Array(0);
+  /** The ground field sampled once over a world grid in the tree's frame; looked up as it turns. */
+  private readonly groundTexV: Float32Array;
+  private readonly groundTexTuft: Int8Array;
+  private readonly groundTexPebble: Uint8Array;
   private groundShown = 0;
+
 
   private cellScale = 1;
   private treeCells = 0;
@@ -202,6 +219,21 @@ export class AsciiRenderer {
     this.lctx = this.layer.getContext('2d')!;
     this.groundLayer = document.createElement('canvas');
     this.gctx = this.groundLayer.getContext('2d')!;
+    const texCount = GROUND_TEX_RINGS * GROUND_TEX_ANGLES;
+    this.groundTexV = new Float32Array(texCount);
+    this.groundTexTuft = new Int8Array(texCount);
+    this.groundTexPebble = new Uint8Array(texCount);
+    for (let ring = 0; ring < GROUND_TEX_RINGS; ring++) {
+      const r = ring + 0.5;
+      for (let q = 0; q < GROUND_TEX_ANGLES; q++) {
+        const ang = ((q + 0.5) / GROUND_TEX_ANGLES) * Math.PI * 2;
+        const f = groundField(Math.cos(ang) * r, Math.sin(ang) * r);
+        const k = ring * GROUND_TEX_ANGLES + q;
+        this.groundTexV[k] = f.v;
+        this.groundTexTuft[k] = f.tuft;
+        this.groundTexPebble[k] = f.pebble ? 1 : 0;
+      }
+    }
     this.bloom = document.createElement('canvas');
     this.bctx = this.bloom.getContext('2d')!;
     this.bloomSmall = document.createElement('canvas');
@@ -384,7 +416,7 @@ export class AsciiRenderer {
     // Five anchors: a cool shadow sinking into the night, the deep tone, the middle green, the
     // theme's light color, and a warm pale highlight; most of the tree sits in the middle three.
     const anchors = [
-      mixHex(inner, SKY_HORIZON, 0.5),
+      mixHex(inner, SKY_HORIZON, 0.35),
       inner,
       mixHex(inner, outer, 0.5),
       outer,
@@ -467,9 +499,9 @@ export class AsciiRenderer {
           const k = Math.min(MOON_RAMP.length - 1, Math.floor(body * MOON_RAMP.length));
           const ck = Math.min(MOON_COLORS.length - 1, 1 + Math.floor(body * (MOON_COLORS.length - 1)));
           grid.plot(col, row, SKY_DEPTH - 1, a.charId(MOON_RAMP[k]), a.colorId(MOON_COLORS[ck]), 1, body > 0.7 ? 2 : 1, KIND_OTHER);
-        } else if (halo > 0 && hash01(col, row, 17) < halo * 0.45) {
+        } else if (halo > 0 && hash01(col, row, 17) < halo * 0.6) {
           const tw = 0.7 + 0.3 * Math.sin(this.elapsed * 0.9 + hash01(col, row, 3) * 6.28);
-          grid.plot(col, row, SKY_DEPTH - 1, a.charId(halo > 0.5 ? ':' : '.'), dim, (0.25 + 0.5 * halo) * tw, 0, KIND_OTHER);
+          grid.plot(col, row, SKY_DEPTH - 1, a.charId(halo > 0.5 ? ':' : '.'), dim, (0.35 + 0.6 * halo) * tw, halo > 0.6 ? 1 : 0, KIND_OTHER);
         }
       }
     }
@@ -478,6 +510,11 @@ export class AsciiRenderer {
   // ---------- Step 1 ----------
 
   /** Recomputes the cached ground when the grid or the step 1 timeline changes. */
+  /**
+   * The ground turns with the tree. Each ground cell looks up the field at its world point turned
+   * back into the tree's frame; only cells whose glyph changed are redrawn on the ground canvas.
+   * Ground glyphs are cut to their cell, so redrawing one never touches another.
+   */
   private updateGround(progress: Readonly<SceneProgress>): void {
     const grid = this.grid;
     this.groundShown = progress.ground;
@@ -488,39 +525,50 @@ export class AsciiRenderer {
       }
       return;
     }
-    const t = progress.sprout;
-    const key = t < 1 ? t.toFixed(3) : 'done';
-    if (this.groundValid && key === this.groundKey) return;
-
     const cam = this.cam;
     const { cols, rows, cw, ch } = grid;
     const size = cols * rows;
     if (!this.groundValid) {
-      // Values that depend only on the grid: where each cell hits the ground, and its pattern.
-      this.groundR01 = new Float32Array(size).fill(Infinity);
-      this.groundDepthAll = new Float32Array(size).fill(Infinity);
-      this.groundLevel = new Int8Array(size).fill(-1);
-      this.groundTuft = new Int8Array(size).fill(-1);
-      this.groundGx = new Float32Array(size);
-      this.groundGz = new Float32Array(size);
+      // Values that depend only on the grid: which cells hit the ground, where, how deep.
+      const cells: number[] = [];
+      const r01s: number[] = [];
+      const depths: number[] = [];
+      const ringsOf: number[] = [];
+      const angles: number[] = [];
+      const shades: number[] = [];
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           if (!cam.groundAt((col + 0.5) * cw, (row + 0.5) * ch, TREE_BASE_Y)) continue;
           const r01 = Math.hypot(cam.gx, cam.gz) / GROUND_RADIUS;
           if (r01 > 1.05) continue;
-          const i = row * cols + col;
-          const s = groundSample(cam.gx, cam.gz);
-          this.groundR01[i] = r01;
-          this.groundDepthAll[i] = cam.gDepth;
-          this.groundLevel[i] = s.level;
-          this.groundTuft[i] = s.tuft;
-          this.groundGx[i] = cam.gx;
-          this.groundGz[i] = cam.gz;
+          cells.push(row * cols + col);
+          r01s.push(r01);
+          depths.push(cam.gDepth);
+          ringsOf.push(Math.min(GROUND_TEX_RINGS - 1, Math.floor(Math.hypot(cam.gx, cam.gz))));
+          angles.push((Math.atan2(cam.gz, cam.gx) / (Math.PI * 2)) * GROUND_TEX_ANGLES);
+          shades.push(groundShadow(cam.gx, cam.gz));
         }
       }
+      this.groundCells = Int32Array.from(cells);
+      this.groundR01 = Float32Array.from(r01s);
+      this.groundDepthAll = Float32Array.from(depths);
+      this.groundRing = Int16Array.from(ringsOf);
+      this.groundAngle = Float32Array.from(angles);
+      this.groundShade = Float32Array.from(shades);
       this.groundValid = true;
+      this.groundKey = '';
     }
-    this.groundKey = key;
+    const g = this.gctx;
+    const t = progress.sprout;
+    if (this.groundKey !== 'live') {
+      // Start over: empty canvas, nothing drawn yet.
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, this.groundLayer.width, this.groundLayer.height);
+      if (this.groundDrawn.length !== size) this.groundDrawn = new Int32Array(size);
+      this.groundDrawn.fill(-1);
+      grid.groundDepth.fill(Infinity);
+      this.groundKey = 'live';
+    }
 
     const front = t < 1 ? groundFront(t) : 2;
     const crests: number[] = [];
@@ -529,37 +577,48 @@ export class AsciiRenderer {
         if (rippleAlpha(t, ring) > 0.08) crests.push(rippleRadius(t, ring));
       }
     }
-    const g = this.gctx;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, this.groundLayer.width, this.groundLayer.height);
     const a = this.atlas;
-    const levelIds = GROUND_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(GROUND_COLORS[i]), this.px, 0));
-    const tuftIds = TUFT_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(TUFT_COLORS[i % TUFT_COLORS.length]), this.px, 0));
+    const gpx = this.px;
+    const levelIds = GROUND_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(GROUND_COLORS[i]), gpx, 0));
+    const tuftIds = TUFT_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(TUFT_COLORS[i % TUFT_COLORS.length]), gpx, 0));
     // Only now: new sprites are not in an older snapshot of the atlas.
     const img = a.source();
     const depthOut = grid.groundDepth;
-    depthOut.fill(Infinity);
+    const drawn = this.groundDrawn;
     const dcw = cw * this.dpr;
     const dch = ch * this.dpr;
-    for (let i = 0; i < size; i++) {
-      const r01 = this.groundR01[i];
-      if (r01 === Infinity) continue;
-      let level: number;
-      let tuft = this.groundTuft[i];
-      if (t < 1) {
-        level = groundSample(this.groundGx[i], this.groundGz[i], front, crests).level;
-        if (tuft >= 0 && grassGrowth(t, r01) < 0.5) tuft = -1;
-      } else {
-        level = this.groundLevel[i];
+    // World angle = the tree's own angle + rotY (see Camera.project), so look up angle - rotY.
+    const turn = (cam.rotY / (Math.PI * 2)) * GROUND_TEX_ANGLES;
+    const n = this.groundCells.length;
+    for (let k = 0; k < n; k++) {
+      const i = this.groundCells[k];
+      let qa = Math.floor(this.groundAngle[k] - turn) % GROUND_TEX_ANGLES;
+      if (qa < 0) qa += GROUND_TEX_ANGLES;
+      const q = this.groundRing[k] * GROUND_TEX_ANGLES + qa;
+      const r01 = this.groundR01[k];
+      let id = -1;
+      const v = this.groundTexV[q];
+      const level = groundLevel(v < 0 ? v : Math.max(0, v - this.groundShade[k]), this.groundTexPebble[q] === 1, r01, front, crests);
+      if (level >= 0) {
+        let tuft = this.groundTexTuft[q];
+        if (tuft >= 0 && t < 1 && grassGrowth(t, r01) < 0.5) tuft = -1;
+        id = tuft >= 0 ? tuftIds[tuft] : levelIds[level];
       }
-      const id = tuft >= 0 && level >= 0 ? tuftIds[tuft] : level >= 0 ? levelIds[level] : -1;
-      if (id < 0) continue;
-      depthOut[i] = this.groundDepthAll[i];
+      if (id === drawn[i]) continue;
+      drawn[i] = id;
+      depthOut[i] = id >= 0 ? this.groundDepthAll[k] : Infinity;
       const col = i % cols;
       const row = (i - col) / cols;
-      const w = a.sw[id];
-      const h = a.sh[id];
-      g.drawImage(img, a.sx[id], a.sy[id], w, h, (col + 0.5) * dcw - w / 2, (row + 0.5) * dch - h / 2, w, h);
+      const x0 = col * dcw;
+      const y0 = row * dch;
+      g.clearRect(x0, y0, dcw, dch);
+      if (id < 0) continue;
+      // Draw the sprite cut to the cell, centered (the glyph's ends may be trimmed).
+      const w = Math.min(a.sw[id], dcw);
+      const h = Math.min(a.sh[id], dch);
+      const sx = a.sx[id] + (a.sw[id] - w) / 2;
+      const sy = a.sy[id] + (a.sh[id] - h) / 2;
+      g.drawImage(img, sx, sy, w, h, x0 + (dcw - w) / 2, y0 + (dch - h) / 2, w, h);
     }
   }
 

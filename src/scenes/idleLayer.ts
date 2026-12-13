@@ -22,7 +22,7 @@ export interface SkyStar extends StarPoint {
 }
 
 /** Moon center and radius, as fractions of the viewport (radius of the smaller side). */
-export const MOON = { x: 0.84, y: 0.17, radius: 0.065 } as const;
+export const MOON = { x: 0.84, y: 0.17, radius: 0.072 } as const;
 
 /** Every star, regular or added, gets its look from this one function. */
 function makeStar(rng: Rng, x: number, y: number): SkyStar {
