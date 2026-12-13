@@ -15,7 +15,7 @@ import {
   TUFT_GLYPHS,
 } from './scenes/groundLayer';
 import { createStarField, MOON, moonShade, SKY_HORIZON, SKY_TOP, SkyStar, starGlyph, starLight } from './scenes/idleLayer';
-import { LIGHT_PALETTE, LIGHT_TURNS, BULBS_PER_TURN, lightStringPoint } from './scenes/lightsLayer';
+import { LIGHT_PALETTE, LIGHT_TURNS, BULBS_PER_TURN, WIRE_COLOR, lightStringPoint } from './scenes/lightsLayer';
 import { mulberry32 } from './scenes/random';
 import { SNOW_LAYERS, SnowSystem } from './scenes/snowSystem';
 import { GLYPH_FONT_FAMILY, GlyphAtlas, glyphPx } from './scenes/spriteAtlas';
@@ -40,7 +40,8 @@ import {
   Ornament,
   ORNAMENT_COLOR,
   rasterTree,
-  SNOW_TIP_COLOR,
+  SNOW_COLORS,
+  SNOW_GLYPHS,
   TREE_BASE_Y,
   TREE_CELLS_FLOOR,
   TREE_HEIGHT,
@@ -433,8 +434,8 @@ export class AsciiRenderer {
       shades,
       trunk: TRUNK_COLORS.map((c) => a.colorId(c)),
       trunkChar: a.charId('#'),
-      snowChar: a.charId('*'),
-      snowColor: a.colorId(SNOW_TIP_COLOR),
+      snowChars: SNOW_GLYPHS.map((c) => a.charId(c)),
+      snowShades: SNOW_COLORS.map((c) => a.colorId(c)),
       formChars: ['.', ':', '+', '*'].map((c) => a.charId(c)),
       formColor: a.colorId('#EAFBF2'),
     };
@@ -888,26 +889,34 @@ export class AsciiRenderer {
     const a = this.atlas;
     const colors = LIGHT_PALETTE.map((c) => a.colorId(c));
     const bulb = a.charId('@');
-    const wire = a.charId('o');
-    const rowWorld = grid.ch / cam.unitPx;
+    const drop = a.charId('o');
+    const wireColor = a.colorId(WIRE_COLOR);
+    const wireFlat = a.charId('-');
     const n = Math.ceil(((LIGHT_TURNS * 2 * Math.PI * 0.55 * TREE_MAX_RADIUS * cam.unitPx) / grid.cw) * 1.3);
     if (this.lightPoints.length !== n + 1) {
       this.lightPoints = Array.from({ length: n + 1 }, (_, k) => lightStringPoint(this.shape, k / n));
     }
     const last = Math.floor(shown * n);
+    // The wire: one thin row, drawn behind the bulbs.
     for (let k = 0; k <= last; k++) {
-      const s = k / n;
       const p = this.lightPoints[k];
-      const f = (s * LIGHT_TURNS * BULBS_PER_TURN) % 1;
-      const center = f > 0.25 && f < 0.75;
+      if (!cam.project(p.x, p.y, p.z, true)) continue;
+      grid.plotAt(cam.sx, cam.sy, cam.depth - 3, wireFlat, wireColor, 0.85, 0, KIND_OTHER);
+    }
+    // Bulbs: evenly spaced along the wire, each hanging under it as a small drop of two rows.
+    const bulbs = Math.floor(LIGHT_TURNS * BULBS_PER_TURN);
+    const shownBulbs = Math.floor(shown * bulbs + 0.5);
+    for (let b = 0; b < shownBulbs; b++) {
+      const k = Math.min(n, Math.round(((b + 0.5) / bulbs) * n));
+      const p = this.lightPoints[k];
+      if (!cam.project(p.x, p.y, p.z, true)) continue;
       // Soft, steady bulbs; now and then one of them twinkles.
-      const bulbIndex = Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN);
-      const twinkle = center && Math.sin(this.elapsed * 1.3 + bulbIndex * 2.71) > 0.96;
-      const alpha = center ? (twinkle ? 1 : 0.88) : 0.7;
-      for (let dy = 0; dy >= -0.95; dy -= 0.95) {
-        if (!cam.project(p.x, p.y + dy * rowWorld, p.z, true)) continue;
-        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], alpha, twinkle ? 1 : 0, KIND_OTHER);
-      }
+      const twinkle = Math.sin(this.elapsed * 1.3 + b * 2.71) > 0.95;
+      const color = colors[b % colors.length];
+      const c0 = Math.floor(cam.sx / grid.cw);
+      const r0 = Math.floor(cam.sy / grid.ch);
+      grid.plot(c0, r0 + 1, cam.depth - 5, bulb, color, twinkle ? 1 : 0.95, twinkle ? 1 : 0, KIND_OTHER);
+      grid.plot(c0, r0 + 2, cam.depth - 5, drop, color, 0.75, 0, KIND_OTHER);
     }
     // The head of the string, while it is still winding down: a small sparkle.
     if (shown < 1) {

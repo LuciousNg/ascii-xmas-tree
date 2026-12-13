@@ -40,8 +40,8 @@ const PALETTE: TreePalette = {
   shades: Array.from({ length: TREE_SHADE_LEVELS }, (_, i) => 100 + i),
   trunk: [200, 201, 202, 203],
   trunkChar: 50,
-  snowChar: 51,
-  snowColor: 300,
+  snowChars: [51, 52, 53, 54],
+  snowShades: [300, 302, 303, 304],
   formChars: [60, 61, 62, 63],
   formColor: 301,
 };

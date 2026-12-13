@@ -18,7 +18,10 @@ export const TREE_RAMP = ['x', 'o', '*', 'o', '0', 'O', '8', '@', '&', '#'] as c
 /** Foliage color levels from dark (in shadow) to light (lit tips). */
 export const TREE_SHADE_LEVELS = 14;
 export const TRUNK_COLORS = ['#24150D', '#3B2416', '#5A3820', '#7A4E2C'] as const;
-export const SNOW_TIP_COLOR = '#E4F4F2';
+/** Snow lying on the tiers, from its shaded side to its lit side. */
+export const SNOW_COLORS = ['#7D8FA3', '#A9BCCB', '#D3E0E8', '#F1F7FA'] as const;
+/** Snow glyphs: lighter flakes at the end of a drift, packed snow inside it (all dense, so no dark holes). */
+export const SNOW_GLYPHS = ['*', '&', '#', '@'] as const;
 
 export const TREE_MAX_RADIUS = 0.4 * TREE_HEIGHT;
 const MAX_RADIUS = TREE_MAX_RADIUS;
@@ -184,8 +187,10 @@ export interface TreePalette {
   /** Ids for TRUNK_COLORS. */
   trunk: readonly number[];
   trunkChar: number;
-  snowChar: number;
-  snowColor: number;
+  /** One id per SNOW_GLYPHS glyph. */
+  snowChars: readonly number[];
+  /** Ids for SNOW_COLORS. */
+  snowShades: readonly number[];
   /** Glyphs and color of foliage that is just forming behind the sweep. */
   formChars: readonly number[];
   formColor: number;
@@ -280,10 +285,11 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       const len = Math.hypot(dr, dy) || 1;
       const nr = dy / len;
       const ny = -dr / len;
-      // Lighter on the rim of each tier (the branch tips), a light shadow under the tier above.
-      const rimLight = Math.pow(1 - u, 4) * 0.22;
-      const below = above ? smoothstep(0.45, 1, u / uCover) : 0;
-      const rimShade = 0.24 * below;
+      // A bright rim on each tier (the branch tips catch the light), and a clear shadow band
+      // under the tier above: together they draw the line between two tiers.
+      const rimLight = Math.pow(1 - u, 5) * 0.32;
+      const below = above ? smoothstep(0.3, 1, u / uCover) : 0;
+      const rimShade = 0.42 * below * below;
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
       for (let j = 0; j <= nA; j++) {
@@ -300,9 +306,21 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         // Clumps of branches, also fixed to the tree: lighter and darker masses, not flat bands.
         const clump = valueNoise(theta * 2.6 + tier.index * 7.3, u * 3.2, 17) - 0.5;
         const lit = Math.max(0, d);
+        // A curve on the light gives a wider range: deep shade on the right, cream on the left.
         // The shadow is softer on the dark side, where there is little light to take away.
         const b =
-          -0.1 + 1.1 * lit + rimLight * (0.5 + 0.5 * lit) - rimShade * (0.45 + 0.55 * lit) + 0.3 * clump * (0.4 + lit) + 0.12 * (tex - 0.5);
+          -0.12 +
+          1.22 * Math.pow(lit, 1.15) +
+          rimLight * (0.45 + 0.55 * lit) -
+          rimShade * (0.4 + 0.6 * lit) +
+          0.26 * clump * (0.35 + lit) +
+          0.1 * (tex - 0.5);
+        // Snow lines the rim of each tier in broken drifts (thicker where the drift is deep) and
+        // caps the top tier; it never spreads over the middle of a tier.
+        const top = tier.index === tiers.length - 1;
+        const sn = valueNoise(theta * 4.2 + tier.index * 5.1, tier.index * 1.7, 23);
+        const drift = (sn - 0.42) / 0.58;
+        const snowy = top ? u > 0.62 + 0.25 * (1 - sn) : drift > 0 && u < 0.035 + 0.14 * drift;
         let char: number;
         let color: number;
         let glow = 0;
@@ -320,9 +338,15 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
             color = shades[Math.floor(bb * nShade)];
             alpha *= 0.2 + 0.8 * reveal;
           }
-        } else if (k === 0 && tex > 0.8 && d > 0.55) {
-          char = pal.snowChar;
-          color = pal.snowColor;
+        } else if (snowy) {
+          // Packed in the middle of a drift, lighter flakes at its ends.
+          const depthIn = top ? 1 : Math.min(1, drift * 2.2);
+          const sb = 0.2 + 0.8 * lit + 0.12 * (tex - 0.5);
+          const si = sb < 0 ? 0 : sb > 0.999 ? 0.999 : sb;
+          const gi = Math.floor(depthIn * (pal.snowChars.length - 0.01) + (tex - 0.5) * 0.8);
+          char = pal.snowChars[gi < 0 ? 0 : gi >= pal.snowChars.length ? pal.snowChars.length - 1 : gi];
+          color = pal.snowShades[Math.floor(si * pal.snowShades.length)];
+          if (si > 0.93 && depthIn > 0.8) glow = 1;
         } else {
           const bb = b < 0 ? 0 : b > 0.999 ? 0.999 : b;
           // Neighboring glyphs vary a little around the brightness, like needles.
