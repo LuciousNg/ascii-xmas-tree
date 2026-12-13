@@ -3,7 +3,7 @@
 import { TreeShape, Vec3 } from './treeLayer';
 
 /** Bulb colors: far apart in hue so neighbors never look alike, soft enough to sit in the scene. */
-export const LIGHT_PALETTE = ['#5F8CF0', '#A47FEA', '#F08ABA', '#F2A55E', '#EED46A', '#5ED2C0', '#92DA7E'] as const;
+export const LIGHT_PALETTE = ['#6A8FE0', '#A386DD', '#E595B9', '#E7AC74', '#E2CD7E', '#6CC6B6', '#97CD88'] as const;
 export const LIGHT_TURNS = 5.5;
 /** Bulbs per turn of the string; each bulb is a run of a few cells in one color. */
 export const BULBS_PER_TURN = 22;

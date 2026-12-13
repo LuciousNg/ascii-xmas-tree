@@ -591,7 +591,16 @@ body.is-intro .camera-widget {
 
 .author-name {
   font-weight: 500;
+}
+
+.author-name a {
   color: var(--color-ink);
+  text-decoration: none;
+}
+
+.author-name a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
 }
 
 .author-links {
@@ -822,8 +831,7 @@ body.is-intro .camera-widget {
   }
 
   .guide-how,
-  .guide-purpose,
-  .author-text {
+  .guide-purpose {
     text-wrap: pretty;
   }
 

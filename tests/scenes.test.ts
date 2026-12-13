@@ -123,11 +123,11 @@ describe('character grid', () => {
     expect(grid.plot(3, 4, 600, 2, 2, 1, 0, KIND_OTHER)).toBe(true);
   });
 
-  it('keeps rows readable: about 5.5 px a row, 110 to 160 rows', () => {
-    expect(gridRows(600)).toBe(110);
-    expect(gridRows(720)).toBe(131);
-    expect(gridRows(1080)).toBe(160);
-    expect(gridRows(2160)).toBe(160);
+  it('keeps rows readable: about 5.2 px a row, 110 to 165 rows', () => {
+    expect(gridRows(560)).toBe(110);
+    expect(gridRows(720)).toBe(138);
+    expect(gridRows(1080)).toBe(165);
+    expect(gridRows(2160)).toBe(165);
   });
 
   it('draws the tree with 5,500-10,000 cells at full quality, the floor below that', () => {

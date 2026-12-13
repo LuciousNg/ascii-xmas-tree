@@ -16,9 +16,9 @@ export interface SnowLayerSpec {
 }
 
 export const SNOW_LAYERS: readonly SnowLayerSpec[] = [
-  { count: 80, speed: 0.022, size: 6, alpha: 0.3, char: '.' },
-  { count: 50, speed: 0.045, size: 9, alpha: 0.5, char: '.' },
-  { count: 18, speed: 0.085, size: 11, alpha: 0.7, char: '*' },
+  { count: 80, speed: 0.022, size: 4.5, alpha: 0.3, char: '.' },
+  { count: 50, speed: 0.045, size: 6.5, alpha: 0.5, char: '.' },
+  { count: 18, speed: 0.085, size: 8, alpha: 0.7, char: '*' },
 ];
 
 export interface Flake {
@@ -101,7 +101,7 @@ export class SnowSystem {
           vy: 70 + Math.random() * 60,
           life: 0,
           maxLife: 12,
-          size: 8.5 + Math.random() * 3.5,
+          size: 6.5 + Math.random() * 2.5,
           char: FINGER_SNOW_CHARS[idx],
           color: FINGER_SNOW_COLORS[colorIdx],
           phase: Math.random() * Math.PI * 2,

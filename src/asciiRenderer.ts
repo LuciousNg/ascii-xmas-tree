@@ -61,17 +61,14 @@ const GLYPH_SCALE = 1.2;
 /** Depth of the sky: behind everything. */
 const SKY_DEPTH = 1e6;
 
-// Automatic quality: cells get bigger only when frames are slow because of the drawing itself
-// (the hand tracker shares the main thread and makes frames long without any drawing cost),
-// two windows in a row. It happens at most once, straight to the size that brings the drawing
-// time down to the target, so the scene never jumps again and again.
-const QUALITY_WINDOW_S = 2;
-const QUALITY_LIMIT_MS = 22;
-/** Average time render() itself takes before cells are made bigger. */
-const QUALITY_RENDER_MS = 9;
-/** Drawing time aimed at when cells are made bigger. */
-const QUALITY_TARGET_MS = 7;
-const QUALITY_SLOW_WINDOWS = 2;
+// Automatic quality, decided once while the page opens (behind the intro), never during the show:
+// the full tree is drawn unseen for a few frames and timed; if that is slow, cells are made bigger
+// right away, before anything is on screen. Changing the cell size later would make the whole
+// scene jump, and frames made long by the hand tracker (same thread) say nothing about drawing.
+const CALIBRATE_SKIP = 8;
+const CALIBRATE_FRAMES = 24;
+/** Time the tree (sampling and drawing) may take each frame at the chosen cell size, ms. */
+const QUALITY_TARGET_MS = 11;
 const QUALITY_MAX_SCALE = 1.8;
 
 const SKY_STAR_COLOR = '#EEF2FF';
@@ -82,7 +79,7 @@ const DROP_COLORS = ['#DFF6FF', '#8FCFF5'] as const;
 const STAR_CORE = '#FFF4C4';
 const STAR_RAY = '#F2DE96';
 const STAR_DIM = '#B9A56A';
-const SWEEP_PALETTE = ['#E9E4FF', '#B9A8F0', '#A9C4F5', '#F2B6D6', '#C9B8F2', '#9FD9E8'] as const;
+const SWEEP_PALETTE = ['#D9D3F0', '#B4A8DE', '#A8BCE3', '#DDB2CB', '#BFB3E0', '#A6CFDA'] as const;
 const SPARK_COLOR = '#EAF6FF';
 const ORNAMENT_LIGHT = '#FF7A86';
 const DECORATION_SEED = 9871;
@@ -180,15 +177,14 @@ export class AsciiRenderer {
 
   private cellScale = 1;
   private treeCells = 0;
-  private qualityTime = 0;
-  private qualityMs = 0;
-  private qualityFrames = 0;
-  private qualityRenderMs = 0;
-  private slowWindows = 0;
-  private qualityDone = false;
+  private calibrateFrames = 0;
+  private calibrateMs = 0;
+  private calibrated = false;
+  /** Points of the light string in the tree's frame; they never change for a shape. */
+  private lightPoints: ReturnType<typeof lightStringPoint>[] = [];
+  private readonly ringRadii = new Float32Array(24);
   private renderMs = 0;
   private frameMs = 16.7;
-  private lastFrameMs = 16.7;
 
   private readonly palettes = new Map<ColorThemeId, TreePalette>();
   private spriteIds = new Int32Array(0);
@@ -289,7 +285,7 @@ export class AsciiRenderer {
 
   public render(dt: number, progress: Readonly<SceneProgress>, theme: ColorThemeId, sprinkleX: number | null): void {
     const start = performance.now();
-    this.trackQuality(dt);
+    this.trackFrame(dt);
     if (this.atlas.isFull()) {
       this.atlas.clear();
       this.groundKey = '';
@@ -298,6 +294,8 @@ export class AsciiRenderer {
     this.cam.rotY += dt * (ROT_SPEED_BASE + (ROT_SPEED_FAST - ROT_SPEED_BASE) * progress.spin);
     this.snowSystem.update(dt);
     this.snowSystem.updateFingerSnow(dt, this.elapsed, this.width, this.height, sprinkleX);
+
+    if (!this.calibrated && this.elapsed > 0.3) this.calibrate(theme);
 
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -350,38 +348,32 @@ export class AsciiRenderer {
   }
 
   /** Makes cells about 17% fewer after a 2 s window whose frames average over 20 ms. */
-  private trackQuality(dt: number): void {
+  private trackFrame(dt: number): void {
     const ms = dt * 1000;
-    // A single long gap (tab shown again, debugger) says nothing about drawing speed;
-    // a run of them does (main.ts clamps dt to 100 ms, so slow frames arrive as 100 ms).
-    const spike = ms >= 100 && this.lastFrameMs < 100;
-    this.lastFrameMs = ms;
-    if (ms <= 0 || spike) return;
-    this.frameMs = this.frameMs * 0.9 + ms * 0.1;
-    this.qualityTime += dt;
-    this.qualityMs += ms;
-    this.qualityRenderMs += this.renderMs;
-    this.qualityFrames++;
-    if (this.qualityTime < QUALITY_WINDOW_S) return;
-    const avg = this.qualityMs / this.qualityFrames;
-    const avgRender = this.qualityRenderMs / this.qualityFrames;
-    const slow = avg > QUALITY_LIMIT_MS && avgRender > QUALITY_RENDER_MS;
-    this.slowWindows = slow ? this.slowWindows + 1 : 0;
-    if (!this.qualityDone && this.slowWindows >= QUALITY_SLOW_WINDOWS) {
-      // Cell count goes with 1 / scale^2, and the drawing time roughly with the cell count.
-      let scale = this.cellScale * Math.sqrt(avgRender / QUALITY_TARGET_MS);
-      if (this.treeCells > 0) scale = Math.min(scale, this.cellScale * Math.sqrt(this.treeCells / TREE_CELLS_FLOOR));
-      scale = Math.min(QUALITY_MAX_SCALE, scale);
-      if (scale > this.cellScale * 1.02) {
-        this.cellScale = scale;
-        this.resizeGrid();
-      }
-      this.qualityDone = true;
+    if (ms > 0 && ms < 100) this.frameMs = this.frameMs * 0.9 + ms * 0.1;
+  }
+
+  /** Times the whole tree drawn unseen into the glyph layer (cleared again before the frame). */
+  private calibrate(theme: ColorThemeId): void {
+    const grid = this.grid;
+    const start = performance.now();
+    grid.clear();
+    rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: 1, presence: 1 });
+    const cells = this.drawGrid();
+    const ms = performance.now() - start;
+    this.calibrateFrames++;
+    if (this.calibrateFrames <= CALIBRATE_SKIP) return;
+    this.calibrateMs += ms;
+    if (this.calibrateFrames < CALIBRATE_SKIP + CALIBRATE_FRAMES) return;
+    this.calibrated = true;
+    const avg = this.calibrateMs / CALIBRATE_FRAMES;
+    // Cell count goes with 1 / scale^2, and the time roughly with the cell count.
+    let scale = Math.sqrt(avg / QUALITY_TARGET_MS);
+    scale = Math.min(scale, Math.sqrt(cells / TREE_CELLS_FLOOR), QUALITY_MAX_SCALE);
+    if (scale > 1.02) {
+      this.cellScale = scale;
+      this.resizeGrid();
     }
-    this.qualityTime = 0;
-    this.qualityMs = 0;
-    this.qualityRenderMs = 0;
-    this.qualityFrames = 0;
   }
 
   private palette(theme: ColorThemeId): TreePalette {
@@ -389,15 +381,20 @@ export class AsciiRenderer {
     if (pal) return pal;
     const a = this.atlas;
     const { inner, outer } = COLOR_THEMES[theme];
-    // Mostly a deep, rich tone; only the lit side climbs to the light color, like the video.
-    // The shaded side sinks toward the night sky instead of ending on a hard edge.
-    const dark = mixHex(inner, SKY_HORIZON, 0.55);
-    const mid = mixHex(inner, outer, 0.45);
-    const light = mixHex(outer, '#EEF3EC', 0.5);
+    // Five anchors: a cool shadow sinking into the night, the deep tone, the middle green, the
+    // theme's light color, and a warm pale highlight; most of the tree sits in the middle three.
+    const anchors = [
+      mixHex(inner, SKY_HORIZON, 0.5),
+      inner,
+      mixHex(inner, outer, 0.5),
+      outer,
+      mixHex(outer, '#F4F0D6', 0.55),
+    ];
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {
-      const t = i / (TREE_SHADE_LEVELS - 1);
-      shades.push(a.colorId(t < 0.45 ? mixHex(dark, mid, t / 0.45) : t < 0.78 ? mixHex(mid, outer, (t - 0.45) / 0.33) : mixHex(outer, light, (t - 0.78) / 0.22)));
+      const t = (i / (TREE_SHADE_LEVELS - 1)) * (anchors.length - 1);
+      const k = Math.min(anchors.length - 2, Math.floor(t));
+      shades.push(a.colorId(mixHex(anchors[k], anchors[k + 1], t - k)));
     }
     pal = {
       ramp: TREE_RAMP.map((c) => a.charId(c)),
@@ -669,52 +666,55 @@ export class AsciiRenderer {
     const a = this.atlas;
     const shape = this.shape;
     const y = TREE_BASE_Y + Math.min(1, sweepHeight(progress.growth)) * TREE_HEIGHT;
-    // A thick pastel ring, wider than the foliage, with a faint dotted orbit outside it. Angles
-    // here are in the view; the ring leans toward the viewer (back raised, front lowered) so it
-    // always reads as an ellipse seen from above, as in the video, even near the eye's height.
-    const ringR = (ang: number) => Math.max(shape.radiusAt(y, ang - cam.rotY) * 1.28, 0.22 * TREE_MAX_RADIUS) + 6;
-    const LEAN = 0.32;
+    // A soft pastel ring just outside the foliage. Angles here are in the view; the ring leans a
+    // little toward the viewer (back raised, front lowered) so it reads as an ellipse seen from
+    // above, as in the video, even near the eye's height. The foliage radius is sampled at a few
+    // angles and interpolated: radiusAt() is costly.
+    const SAMPLES = 24;
+    const radii = this.ringRadii;
+    for (let q = 0; q < SAMPLES; q++) {
+      const ang = (q / SAMPLES) * Math.PI * 2;
+      radii[q] = Math.max(shape.radiusAt(y, ang - cam.rotY) * 1.14, 0.18 * TREE_MAX_RADIUS) + 4;
+    }
+    const ringR = (ang: number) => {
+      const f = (ang / (Math.PI * 2)) * SAMPLES;
+      const q = Math.floor(f);
+      const t = f - q;
+      return radii[q % SAMPLES] * (1 - t) + radii[(q + 1) % SAMPLES] * t;
+    };
+    const LEAN = 0.22;
     const colors = SWEEP_PALETTE.map((c) => a.colorId(c));
-    const bandChars = ['=', '#', '@', '#', '='].map((c) => a.charId(c));
-    const backChar = a.charId(':');
+    const bar = a.charId('=');
+    const full = a.charId('@');
+    const dots = a.charId(':');
     const rowWorld = grid.ch / cam.unitPx;
     const rMax = ringR(0);
-    const n = Math.max(32, Math.ceil(((2 * Math.PI * rMax * cam.unitPx) / grid.cw) * 1.5));
+    const n = Math.max(32, Math.ceil(((2 * Math.PI * rMax * cam.unitPx) / grid.cw) * 1.4));
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2;
       const r = ringR(ang);
-      const color = colors[Math.floor((ang / (Math.PI * 2)) * 10 + this.elapsed * 1.2) % colors.length];
-      for (let k = -2; k <= 2; k++) {
+      const color = colors[Math.floor((ang / (Math.PI * 2)) * 8 + this.elapsed) % colors.length];
+      for (let k = -1; k <= 1; k++) {
         const z = Math.sin(ang) * r;
         if (!cam.project(Math.cos(ang) * r, y + k * rowWorld * 0.9 - LEAN * z, z, false)) continue;
         const front = cam.front > 0;
-        const edge = Math.abs(k) === 2;
-        const char = front ? bandChars[k + 2] : edge ? backChar : bandChars[k + 2];
-        const al = glow * (front ? (edge ? 0.7 : 1) : edge ? 0.35 : 0.6);
-        grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, al, front && !edge ? 1 : 0, KIND_OTHER);
+        const edge = k !== 0;
+        const char = front ? (edge ? bar : full) : dots;
+        const al = glow * (front ? (edge ? 0.6 : 0.95) : edge ? 0.25 : 0.4);
+        grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, al, 0, KIND_OTHER);
       }
     }
-    const orbit = a.colorId(SPARK_COLOR);
-    const orbitR = rMax * 1.5;
-    const m = Math.ceil(((2 * Math.PI * orbitR * cam.unitPx) / grid.cw) * 0.9);
-    for (let i = 0; i < m; i++) {
-      if (hash01(i, 77) < 0.35) continue;
-      const ang = (i / m) * Math.PI * 2 + this.elapsed * 0.25;
-      const z = Math.sin(ang) * orbitR;
-      if (!cam.project(Math.cos(ang) * orbitR, y - rowWorld * 0.5 - LEAN * z, z, false)) continue;
-      grid.plotAt(cam.sx, cam.sy, cam.depth, a.charId(i % 3 === 0 ? '.' : ':'), orbit, glow * 0.45, 0, KIND_OTHER);
-    }
-    // Sparks rise from the ring in a thin column up to where the star will sit.
+    // A few sparks rise from the ring toward where the star will sit.
     const spark = a.colorId(SPARK_COLOR);
     const climb = TREE_TOP_Y + 0.04 * TREE_HEIGHT - y;
-    for (const s of this.sparks) {
+    for (let i = 0; i < this.sparks.length; i += 2) {
+      const s = this.sparks[i];
       const life = (this.elapsed * s.speed + s.phase) % 1;
-      const sy = y + rowWorld + life * climb;
-      const spread = (1 - life) * 0.16 * TREE_MAX_RADIUS * s.reach;
+      const sy = y + rowWorld + life * climb * 0.6;
+      const spread = (1 - life) * 0.14 * TREE_MAX_RADIUS * s.reach;
       const ang = s.angle + this.elapsed * 0.6;
       if (!cam.project(Math.cos(ang) * spread, sy, Math.sin(ang) * spread, true)) continue;
-      const char = a.charId(life < 0.3 ? ':' : life < 0.7 ? '.' : "'");
-      grid.plotAt(cam.sx, cam.sy, cam.depth, char, spark, glow * (0.9 - 0.6 * life), life < 0.3 ? 1 : 0, KIND_OTHER);
+      grid.plotAt(cam.sx, cam.sy, cam.depth, a.charId(life < 0.4 ? ':' : '.'), spark, glow * 0.6 * (1 - life), 0, KIND_OTHER);
     }
   }
 
@@ -832,16 +832,22 @@ export class AsciiRenderer {
     const wire = a.charId('o');
     const rowWorld = grid.ch / cam.unitPx;
     const n = Math.ceil(((LIGHT_TURNS * 2 * Math.PI * 0.55 * TREE_MAX_RADIUS * cam.unitPx) / grid.cw) * 1.3);
+    if (this.lightPoints.length !== n + 1) {
+      this.lightPoints = Array.from({ length: n + 1 }, (_, k) => lightStringPoint(this.shape, k / n));
+    }
     const last = Math.floor(shown * n);
     for (let k = 0; k <= last; k++) {
       const s = k / n;
-      const p = lightStringPoint(this.shape, s);
+      const p = this.lightPoints[k];
       const f = (s * LIGHT_TURNS * BULBS_PER_TURN) % 1;
       const center = f > 0.25 && f < 0.75;
-      const tw = 0.85 + 0.15 * Math.sin(this.elapsed * 2 + p.color * 1.7 + Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN));
-      for (const dy of [0, -0.95]) {
+      // Soft, steady bulbs; now and then one of them twinkles.
+      const bulbIndex = Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN);
+      const twinkle = center && Math.sin(this.elapsed * 1.3 + bulbIndex * 2.71) > 0.96;
+      const alpha = center ? (twinkle ? 1 : 0.88) : 0.7;
+      for (let dy = 0; dy >= -0.95; dy -= 0.95) {
         if (!cam.project(p.x, p.y + dy * rowWorld, p.z, true)) continue;
-        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], center ? 1 : 0.85 * tw, center ? 1 : 0, KIND_OTHER);
+        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], alpha, twinkle ? 1 : 0, KIND_OTHER);
       }
     }
     // The head of the string, while it is still winding down: a small sparkle.

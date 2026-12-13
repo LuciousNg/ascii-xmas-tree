@@ -2,7 +2,7 @@
 // World units: the ground is at TREE_BASE_Y, the tip at TREE_TOP_Y, y points up.
 // The renderer scales the world so the tree is about 70% of the screen height.
 
-import { Camera, CellGrid, hash01, KIND_TREE } from './cellGrid';
+import { Camera, CellGrid, hash01, KIND_TREE, valueNoise } from './cellGrid';
 import { mulberry32, Rng } from './random';
 import { foliageReveal, smoothstep } from './timeline';
 
@@ -14,9 +14,9 @@ export const TREE_TOP_Y = TREE_BASE_Y + TREE_HEIGHT;
 export const TREE_CELLS_FLOOR = 1600;
 
 /** Foliage glyphs from dark to light; the rasterizer picks one by brightness. */
-export const TREE_RAMP = ['o', 'o', '*', '0', '0', '@', '#', '#'] as const;
+export const TREE_RAMP = ['x', 'o', '*', 'o', '0', 'O', '8', '@', '&', '#'] as const;
 /** Foliage color levels from dark (in shadow) to light (lit tips). */
-export const TREE_SHADE_LEVELS = 10;
+export const TREE_SHADE_LEVELS = 14;
 export const TRUNK_COLORS = ['#24150D', '#3B2416', '#5A3820', '#7A4E2C'] as const;
 export const SNOW_TIP_COLOR = '#E4F4F2';
 
@@ -29,11 +29,11 @@ const DROOP = 0.26;
 /** Height of trunk showing under the lowest tier, as a fraction of the tree height. */
 const TRUNK_SHOWING = 0.215;
 const TRUNK_RADIUS = 0.04 * TREE_HEIGHT;
-const TIER_SPAN = 1.15;
+const TIER_SPAN = 1.22;
 
 /** Light comes from the upper left, slightly in front: the left side is lit, the right in shade. */
 const LIGHT = (() => {
-  const v = [-1, 0.3, 0.35];
+  const v = [-0.9, 0.35, 0.55];
   const l = Math.hypot(v[0], v[1], v[2]);
   return v.map((c) => c / l);
 })();
@@ -86,8 +86,9 @@ export function edgeFactor(tier: TreeTier, angle: number): number {
 }
 
 function branchLength(tier: TreeTier, u: number): number {
-  // Concave: a narrow top that flares into a wide skirt, so every tier stands out from the next.
-  return tier.radius * Math.pow(1 - u, 1.15);
+  // A gentle skirt, its lowest rim rounded under instead of ending on a sharp corner.
+  const round = u < 0.14 ? 1 - 0.12 * Math.pow(1 - u / 0.14, 2) : 1;
+  return tier.radius * Math.pow(1 - u, 0.95) * round;
 }
 
 /** Height reached by the tip of a branch that starts at fraction u of the tier. */
@@ -263,8 +264,8 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       const nr = dy / len;
       const ny = -dr / len;
       // Lighter on the rim of each tier (the branch tips), dark under the skirt of the tier above.
-      const under = tier.index === shape.tiers.length - 1 ? 0.12 : 0.5;
-      const rimLight = Math.pow(1 - u, 4) * 0.34;
+      const under = tier.index === shape.tiers.length - 1 ? 0.08 : 0.28;
+      const rimLight = Math.pow(1 - u, 4) * 0.22;
       const rimShade = under * Math.pow(u, 1.5);
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
@@ -279,8 +280,10 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         // Needle texture fixed to the tree, so it turns with it.
         const ta = Math.floor((((theta % 6.2832) + 6.2832) % 6.2832) * (8 + 26 * (r / MAX_RADIUS)));
         const tex = hash01(ta, k, tier.index * 31 + 5);
+        // Clumps of branches, also fixed to the tree: lighter and darker masses, not flat bands.
+        const clump = valueNoise(theta * 2.6 + tier.index * 7.3, u * 3.2, 17) - 0.5;
         const lit = Math.max(0, d);
-        let b = 0.0 + 1.1 * Math.pow(lit, 1.15) + rimLight * (0.35 + 0.65 * lit) - rimShade + 0.22 * (tex - 0.5);
+        let b = -0.06 + 1.22 * lit + rimLight * (0.35 + 0.65 * lit) - rimShade + 0.36 * clump * (0.4 + lit) + 0.2 * (tex - 0.5);
         let char: number;
         let color: number;
         let glow = 0;
@@ -303,7 +306,9 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
           color = pal.snowColor;
         } else {
           const bb = b < 0 ? 0 : b > 0.999 ? 0.999 : b;
-          char = ramp[Math.floor(bb * nRamp)];
+          // Neighboring glyphs vary a little around the brightness, like needles.
+          const gi = Math.floor(bb * nRamp + (tex - 0.5) * 1.6);
+          char = ramp[gi < 0 ? 0 : gi >= nRamp ? nRamp - 1 : gi];
           color = shades[Math.floor(bb * nShade)];
           if (bb > 0.985) glow = 1;
         }
