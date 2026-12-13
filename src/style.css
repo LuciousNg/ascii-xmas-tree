@@ -202,6 +202,7 @@ body {
 }
 
 .tab-done {
+  height: 1.35em;
   overflow: hidden;
   font-weight: 500;
   line-height: 1.35;
@@ -268,6 +269,7 @@ body {
 }
 
 .tab-next-name {
+  height: 1.35em;
   margin-top: var(--space-2xs);
   overflow: hidden;
   font: var(--display-weight) var(--text-xl) / 1.35 var(--font-display);
@@ -278,21 +280,39 @@ body {
 }
 
 .tab-next-how {
+  display: -webkit-box;
+  height: calc(2 * 1.45em);
   margin-top: var(--space-xs);
+  overflow: hidden;
   color: var(--color-ink-2);
   font-size: var(--text-sm);
   line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
+/* One line, always kept, empty or not. */
 .tab-note {
+  height: 1.5em;
   margin-top: var(--space-xs);
-  white-space: nowrap;
+  overflow: hidden;
   font-size: var(--text-xs);
+  line-height: 1.5;
   color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tab-note:empty {
-  display: none;
+/* The tab never changes size: what main.ts hides still holds its place. */
+#hold-slot[hidden] {
+  display: block !important;
+  visibility: hidden;
+}
+
+#status-record-row[hidden] {
+  display: grid !important;
+  visibility: hidden;
 }
 
 .tab-actions {
@@ -339,6 +359,7 @@ body {
    text is in the title), two fixed lines for the gesture seen. */
 .tab-status dd {
   min-width: 0;
+  height: 1.55em;
   margin: 0;
   overflow: hidden;
   color: var(--color-ink-2);
