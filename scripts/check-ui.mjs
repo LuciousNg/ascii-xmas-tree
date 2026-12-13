@@ -4,7 +4,7 @@
 //   (a) text that wraps where it should not (only elements with data-wrap may span lines)
 //   (b) a multi-line text whose last line holds a single word
 //   (c) an element outside the window, or a page/element that scrolls
-//   (d) text cut off by an ancestor that hides overflow
+//   (d) text cut off by an ancestor that hides overflow, or spilling past its own button
 //   (e) fixed blocks (tab, camera, replay, footer) covering each other
 // Usage: node scripts/check-ui.mjs   (exit code 1 when anything is found)
 
@@ -142,6 +142,32 @@ function measure() {
       if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5) {
         issues.push(['c', `${name}: chữ "${w.word}" ra ngoài cửa sổ`]);
         break;
+      }
+    }
+
+    // Text spilling past its own box (a nowrap grid cell, for one), even where nothing clips it.
+    const own = block.getBoundingClientRect();
+    for (const w of words) {
+      if (w.rect.left < own.left - 0.5 || w.rect.right > own.right + 0.5) {
+        issues.push(['d', `${name}: chữ "${w.word}" tràn khỏi ô của nó`]);
+        break;
+      }
+    }
+
+    // Text spilling past its own control (button, link pill) even where nothing clips it.
+    const control = block.closest('button, .btn');
+    if (control) {
+      const box = control.getBoundingClientRect();
+      const cs = getComputedStyle(control);
+      const inner = {
+        left: box.left + parseFloat(cs.borderLeftWidth) + 2,
+        right: box.right - parseFloat(cs.borderRightWidth) - 2,
+      };
+      for (const w of words) {
+        if (w.rect.left < inner.left || w.rect.right > inner.right) {
+          issues.push(['d', `${name}: chữ "${w.word}" chạm hoặc tràn mép ${label(control)}`]);
+          break;
+        }
       }
     }
 

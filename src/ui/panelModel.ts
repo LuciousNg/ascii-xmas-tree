@@ -24,8 +24,8 @@ export function buildPanelView(state: StateId, theme: ColorThemeId): PanelView {
   const next = state < FINAL_STATE ? STEP_GUIDE[(state + 1) as StepWithGesture] : null;
 
   let note = '';
-  if (state === LAST_SEQUENTIAL_STATE) note = 'Cử chỉ thêm đã mở, xem Danh sách';
-  else if (state === FINAL_STATE) note = 'Thử các cử chỉ thêm trong Danh sách';
+  if (state === LAST_SEQUENTIAL_STATE) note = 'Có thêm cử chỉ trong Danh sách';
+  else if (state === FINAL_STATE) note = 'Thử cử chỉ thêm trong Danh sách';
 
   const themeEnabled = isThemeButtonEnabled(state);
   return {

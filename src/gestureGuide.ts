@@ -27,7 +27,7 @@ export const STEP_GUIDE: Record<StepWithGesture, GuideEntry> = {
 
 /** Available from step 6, in any order. */
 export const EXTRA_GUIDE: readonly GuideEntry[] = [
-  { name: 'Chữ V', how: 'Giơ ngón trỏ và giữa tách nhau, mỗi lần giơ đổi một màu', purpose: 'Đổi màu cây' },
+  { name: 'Chữ V', how: 'Giơ ngón trỏ và giữa, mỗi lần giơ đổi một màu', purpose: 'Đổi màu cây' },
   { name: 'Rắc tuyết', how: 'Giơ tay cao, ngón chúc xuống, di sang trái phải', purpose: 'Tuyết rơi theo tay' },
   { name: 'Lắc cổ tay', how: 'Khum tay, ngón hướng lên, lắc cổ tay qua lại', purpose: 'Cây quay nhanh hơn' },
 ];

@@ -1,4 +1,7 @@
-import './style.css';
+import '@fontsource/hanken-grotesk/400.css';
+import '@fontsource/hanken-grotesk/500.css';
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/500.css';
 import { AsciiRenderer } from './asciiRenderer';
 import { AudioController } from './audio/audioController';
 import { DebugPanel } from './debugPanel';
@@ -7,6 +10,7 @@ import { GestureRecorder, Recording } from './gestureRecorder';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
+import { FINAL_STATE } from './types';
 import { EXTRA_GUIDE, EXTRAS_UNLOCK_NOTE, GuideEntry, STEP_GUIDE, StepWithGesture } from './gestureGuide';
 import {
   ICON_CAMERA,
@@ -95,7 +99,20 @@ function createGestureList(): GestureListRefs {
     if (e.target === modal) close();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !modal.hidden) close();
+    if (modal.hidden) return;
+    if (e.key === 'Escape') close();
+    if (e.key !== 'Tab') return;
+    // Keep keyboard focus inside the open list.
+    const focusables = [...modal.querySelectorAll<HTMLElement>('button, a[href]')];
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   return {
@@ -130,16 +147,25 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
   toggle.addEventListener('click', () => {
     const open = !tab.classList.contains('is-open');
     tab.classList.toggle('is-open', open);
+    // A folded tab is off screen: keep its buttons out of the keyboard order.
+    tab.querySelector<HTMLElement>('.side-tab-panel')!.inert = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.title = open ? 'Thu gọn bảng' : 'Mở bảng';
   });
 
+  const stepCountEl = byId('tab-step-count');
+  const stepFillEl = byId('step-fill');
+
   const render = () => {
-    const view = buildPanelView(stateMachine.getState(), stateMachine.getTheme());
+    const state = stateMachine.getState();
+    const view = buildPanelView(state, stateMachine.getTheme());
     doneEl.textContent = view.done;
+    stepCountEl.textContent = `${state}/${FINAL_STATE}`;
+    stepFillEl.style.transform = `scaleX(${state / FINAL_STATE})`;
     nextNameEl.textContent = view.next ? view.next.name : 'Đã xong tất cả các bước';
     nextHowEl.textContent = view.next?.how ?? '';
     noteEl.textContent = view.note;
+    byId('hold-slot').hidden = !view.next;
     themeBtn.disabled = !view.themeEnabled;
     themeBtn.title = view.themeTitle;
   };
@@ -216,7 +242,7 @@ function bootstrap(): void {
         width: videoEl.videoWidth,
         height: videoEl.videoHeight,
       });
-      recordNote = 'Đang ghi 3 giây...';
+      recordNote = 'Đang ghi 3 giây';
       updateLiveStatusLine();
     },
   });
@@ -224,18 +250,24 @@ function bootstrap(): void {
   let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Chưa bật', handCount: 0 };
   let latestOutput: ControllerOutput | null = null;
 
+  const statusCamera = byId('status-camera');
+  const statusHands = byId('status-hands');
+  const statusGesture = byId('status-gesture');
+  const statusRecordRow = byId('status-record-row');
+  const statusRecord = byId('status-record');
+
   const updateLiveStatusLine = () => {
-    if (latestStatus.state === 'running') {
-      liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | ${latestOutput?.raw ?? 'Không thấy tay'}${recordNote ? ` | ${recordNote}` : ''}`;
-      holdFillEl.style.width = `${Math.round((latestOutput?.progress ?? 0) * 100)}%`;
-      return;
-    }
+    const running = latestStatus.state === 'running';
+    const hands = running ? latestStatus.handCount : 0;
+    liveStatusEl.dataset.state = latestStatus.state;
     liveStatusEl.classList.toggle('is-error', latestStatus.state === 'error');
-    liveStatusEl.textContent =
-      (latestStatus.state === 'idle' ? 'Camera: Đã tắt | Số tay: 0' : `Camera: ${latestStatus.message}`) +
-      (recordNote ? ` | ${recordNote}` : '');
-    holdFillEl.style.width = '0%';
+    liveStatusEl.classList.toggle('has-hands', hands > 0);
+    statusCamera.textContent = running ? 'Đang chạy' : latestStatus.state === 'idle' ? 'Đã tắt' : latestStatus.message;
+    statusHands.textContent = String(hands);
+    statusGesture.textContent = running ? (latestOutput?.raw ?? 'Không thấy tay') : 'Chưa có';
+    statusRecordRow.hidden = !recordNote;
+    statusRecord.textContent = recordNote;
+    holdFillEl.style.transform = `scaleX(${running ? (latestOutput?.progress ?? 0) : 0})`;
   };
 
   // Any state change (gesture, reset, debug key) restarts gesture tracking.

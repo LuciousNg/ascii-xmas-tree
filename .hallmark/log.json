@@ -1,0 +1,30 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "restyle",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "ribbon",
+  "axes": "dark/grotesk-sans/chromatic-amber",
+  "hero": "kept",
+  "nav": "kept: side tab, replay",
+  "footer": "kept: centred credit",
+  "imagery": "none, live canvas scene",
+  "photos": [],
+  "entry": "intro",
+  "fingerprint": "app-tab-panel-camera-bezel",
+  "sections": [
+   "intro",
+   "side tab",
+   "gesture list",
+   "camera",
+   "credit"
+  ],
+  "signature": "the step slot, a sunk track lit to the step reached",
+  "waived": [
+   "28b"
+  ],
+  "prompt": "a webcam toy where hand gestures build a glowing ASCII Christmas tree on a winter night",
+  "date": "2026-12-13"
+ }
+]
