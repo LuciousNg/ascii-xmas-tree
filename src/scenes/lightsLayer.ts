@@ -3,14 +3,12 @@
 import { TreeShape, Vec3 } from './treeLayer';
 
 /**
- * Bulb colors: warm gold, coral, soft blue, rose and warm white, far apart so neighbors never
- * look alike; no green, which would sink into the tree.
+ * Light colors: gold, coral, sky blue, rose, lilac and warm white, far apart so neighbors never
+ * look alike, bright enough to stand out on the tree; no green, which would sink into it.
  */
-export const LIGHT_PALETTE = ['#F2C45A', '#EE7A62', '#7FB2EC', '#EE9BC4', '#FFF0CF'] as const;
-/** The wire: a thin dark line the bulbs hang on. */
-export const WIRE_COLOR = '#5E513A';
+export const LIGHT_PALETTE = ['#FFCF5C', '#FF8A6B', '#86BDFF', '#FFA3D1', '#C3A2FF', '#FFF2D6'] as const;
 export const LIGHT_TURNS = 5.5;
-/** Bulbs per turn of the string; each bulb is one small glyph on the wire. */
+/** Bulbs per turn of the string; the wire between two bulbs takes the color of the one before. */
 export const BULBS_PER_TURN = 15;
 /** The wire hangs in loose swags between the points where it rests on the branches. */
 const SWAGS_PER_TURN = 5;

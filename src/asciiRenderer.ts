@@ -15,7 +15,7 @@ import {
   TUFT_GLYPHS,
 } from './scenes/groundLayer';
 import { createStarField, MOON, moonShade, SKY_HORIZON, SKY_TOP, SkyStar, starGlyph, starLight } from './scenes/idleLayer';
-import { LIGHT_PALETTE, LIGHT_TURNS, BULBS_PER_TURN, WIRE_COLOR, lightStringPoint } from './scenes/lightsLayer';
+import { LIGHT_PALETTE, LIGHT_TURNS, BULBS_PER_TURN, lightStringPoint } from './scenes/lightsLayer';
 import { mulberry32 } from './scenes/random';
 import { SNOW_LAYERS, SnowSystem } from './scenes/snowSystem';
 import { GLYPH_FONT_FAMILY, GlyphAtlas, glyphPx } from './scenes/spriteAtlas';
@@ -119,6 +119,14 @@ function mixHex(a: string, b: string, t: number): string {
   const cb = hexToRgb(b);
   const c = ca.map((v, i) => Math.round(v + (cb[i] - v) * t));
   return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+/** Pushes a color away from its own gray by factor k (k > 1 is more vivid). */
+function saturateHex(hex: string, k: number): string {
+  const c = hexToRgb(hex);
+  const gray = (c[0] + c[1] + c[2]) / 3;
+  const out = c.map((v) => Math.max(0, Math.min(255, Math.round(gray + (v - gray) * k))));
+  return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 }
 
 export interface RendererStats {
@@ -416,12 +424,13 @@ export class AsciiRenderer {
     const { inner, outer } = COLOR_THEMES[theme];
     // Five anchors: a cool shadow sinking into the night, the deep tone, the middle green, the
     // theme's light color, and a warm pale highlight; most of the tree sits in the middle three.
+    // The middle tones are pushed a little more vivid: a plain mix of the two turns grayish.
     const anchors = [
-      mixHex(inner, SKY_HORIZON, 0.45),
-      inner,
-      mixHex(inner, outer, 0.5),
-      outer,
-      mixHex(outer, '#F4F0D6', 0.55),
+      mixHex(saturateHex(inner, 1.2), SKY_HORIZON, 0.4),
+      saturateHex(inner, 1.25),
+      saturateHex(mixHex(inner, outer, 0.45), 1.35),
+      saturateHex(outer, 1.08),
+      mixHex(outer, '#F6F2DA', 0.5),
     ];
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {
@@ -889,22 +898,23 @@ export class AsciiRenderer {
     const a = this.atlas;
     const colors = LIGHT_PALETTE.map((c) => a.colorId(c));
     const bulb = a.charId('@');
-    const drop = a.charId('o');
-    const wireColor = a.colorId(WIRE_COLOR);
-    const wireFlat = a.charId('-');
+    const wireChar = a.charId('=');
+    const sparkle = a.charId('*');
     const n = Math.ceil(((LIGHT_TURNS * 2 * Math.PI * 0.55 * TREE_MAX_RADIUS * cam.unitPx) / grid.cw) * 1.3);
     if (this.lightPoints.length !== n + 1) {
       this.lightPoints = Array.from({ length: n + 1 }, (_, k) => lightStringPoint(this.shape, k / n));
     }
     const last = Math.floor(shown * n);
-    // The wire: one thin row, drawn behind the bulbs.
+    const bulbs = Math.floor(LIGHT_TURNS * BULBS_PER_TURN);
+    // The wire: one row of '=', each stretch in the color of the bulb it leads from.
     for (let k = 0; k <= last; k++) {
       const p = this.lightPoints[k];
       if (!cam.project(p.x, p.y, p.z, true)) continue;
-      grid.plotAt(cam.sx, cam.sy, cam.depth - 3, wireFlat, wireColor, 0.85, 0, KIND_OTHER);
+      const seg = Math.floor((k / n) * bulbs - 0.5);
+      const color = colors[(((seg % colors.length) + colors.length) % colors.length)];
+      grid.plotAt(cam.sx, cam.sy, cam.depth - 3, wireChar, color, 0.95, 0, KIND_OTHER);
     }
-    // Bulbs: evenly spaced along the wire, each hanging under it as a small drop of two rows.
-    const bulbs = Math.floor(LIGHT_TURNS * BULBS_PER_TURN);
+    // Bulbs: one bright '@' each with a soft glow, evenly spaced on the wire; a twinkle is a '*'.
     const shownBulbs = Math.floor(shown * bulbs + 0.5);
     for (let b = 0; b < shownBulbs; b++) {
       const k = Math.min(n, Math.round(((b + 0.5) / bulbs) * n));
@@ -915,8 +925,7 @@ export class AsciiRenderer {
       const color = colors[b % colors.length];
       const c0 = Math.floor(cam.sx / grid.cw);
       const r0 = Math.floor(cam.sy / grid.ch);
-      grid.plot(c0, r0 + 1, cam.depth - 5, bulb, color, twinkle ? 1 : 0.95, twinkle ? 1 : 0, KIND_OTHER);
-      grid.plot(c0, r0 + 2, cam.depth - 5, drop, color, 0.75, 0, KIND_OTHER);
+      grid.plot(c0, r0, cam.depth - 5, twinkle ? sparkle : bulb, color, 1, 1, KIND_OTHER);
     }
     // The head of the string, while it is still winding down: a small sparkle.
     if (shown < 1) {
