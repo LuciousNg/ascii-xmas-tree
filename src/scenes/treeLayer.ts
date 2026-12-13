@@ -35,7 +35,7 @@ const TRUNK_RADIUS = 0.04 * TREE_HEIGHT;
 const TIER_SPAN = 1.22;
 
 /** Light comes from the upper left, slightly in front: the left side is lit, the right in shade. */
-const LIGHT = (() => {
+export const LIGHT = (() => {
   const v = [-0.9, 0.35, 0.55];
   const l = Math.hypot(v[0], v[1], v[2]);
   return v.map((c) => c / l);

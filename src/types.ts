@@ -39,26 +39,6 @@ export const STATES_META: readonly StateMeta[] = [
   { id: 7, name: 'Bất ngờ' },
 ] as const;
 
-/** Placeholder layers for steps 4-6 (G4 replaces them). */
-export type ParticleGroup = 'lights' | 'gifts' | 'aurora';
-
-export interface GlyphParticle {
-  x: number;
-  y: number;
-  z: number;
-  char: string;
-  color: string;
-  baseSize: number;
-  group: ParticleGroup;
-  phase: number;
-  alpha?: number;
-  glow?: number;
-  /** Normalized build-order parameter [0..1] for spiral/progressive reveal */
-  t?: number;
-  /** Optional palette index for multi-color twinkling lights */
-  paletteIndex?: number;
-}
-
 export interface SceneProgress {
   /** Ground, grass and sprout presence: fades in at step 1, out on reset. */
   ground: number;
@@ -71,8 +51,14 @@ export interface SceneProgress {
   star: number;
   starFlash: number;
   lights: number;
+  /** Gift presence: 1 from step 5, fades out on reset. */
   gifts: number;
+  /** Seconds since step 5 started (drives the drops and bounces). */
+  giftsTime: number;
+  /** Aurora strength: rises over AURORA_SECONDS from step 6, fades out on reset. */
   aurora: number;
+  /** Seconds since step 6 started. */
+  auroraTime: number;
   sky: number;
   snowIntensity: number;
   spin: number;

@@ -1,4 +1,4 @@
-// Scene screenshots for steps 0-4.
+// Scene screenshots for steps 0-6.
 // Starts Vite, opens the page in headless Chromium with a fake clock (so every shot lands on
 // the same moment of each animation), jumps between steps with the debug keys and saves
 // shots/scene-<size>-<moment>.png. Also checks that the page never scrolls.
@@ -96,7 +96,37 @@ try {
       await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-${name}.png`) });
     }
 
-    // Steps 5-7 are still G4 placeholders: only check they draw without errors.
+    // Step 5: one shot just after each box lands (boxes 150 ms apart, 0.3 s fall), then settled.
+    for (const k of ['d', '5', 'd']) await page.keyboard.press(k);
+    let at = 0;
+    for (let i = 0; i < 8; i++) {
+      const t = i * 150 + 320;
+      await page.clock.runFor(t - at);
+      at = t;
+      await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-5-hop-${i + 1}.png`) });
+    }
+    await page.clock.runFor(2000);
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-5-xong.png`) });
+    await page.screenshot({
+      path: resolve(shotsDir, `scene-${w}x${h}-5-goc.png`),
+      clip: { x: w * 0.3, y: h * 0.62, width: w * 0.4, height: h * 0.38 },
+    });
+    // The boxes turn with the tree: a quarter turn later.
+    await page.clock.runFor(5000);
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-5-xoay.png`) });
+
+    // Step 6: the aurora at its start, halfway, done, and held.
+    for (const k of ['d', '6', 'd']) await page.keyboard.press(k);
+    for (const [name, ms] of [['6-dau', 400], ['6-giua', 1100], ['6-cuoi', 1700], ['6-giu', 6000]]) {
+      await page.clock.runFor(ms);
+      await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-${name}.png`) });
+    }
+    await page.screenshot({
+      path: resolve(shotsDir, `scene-${w}x${h}-6-trang.png`),
+      clip: { x: w * 0.6, y: 0, width: w * 0.4, height: h * 0.5 },
+    });
+
+    // Step 7 is still a placeholder (G4b): only check it draws without errors.
     for (const k of ['d', '7', 'd']) await page.keyboard.press(k);
     await page.clock.runFor(4500);
     await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-7-giu-cho.png`) });

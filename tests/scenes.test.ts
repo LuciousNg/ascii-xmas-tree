@@ -33,6 +33,18 @@ import {
 } from '../src/scenes/treeLayer';
 import { StateMachine } from '../src/stateMachine';
 import { COLOR_THEMES } from '../src/types';
+import { AURORA_CLEAR, auroraMask } from '../src/scenes/auroraLayer';
+import { buildGifts, GIFT_MAX, GIFT_MIN, GIFT_PALETTE, giftRadius, giftsOverlap } from '../src/scenes/giftsLayer';
+import {
+  AURORA_SECONDS,
+  auroraReveal,
+  GIFT_DROP,
+  GIFT_STAGGER,
+  giftAge,
+  giftAlpha,
+  giftLift,
+  giftsDuration,
+} from '../src/scenes/timeline';
 
 /** Ids are just numbers to the rasterizer; these keep glyphs and colors apart in the grid. */
 const PALETTE: TreePalette = {
@@ -356,5 +368,99 @@ describe('themes', () => {
       expect(t.outer).toMatch(/^#[0-9A-F]{6}$/);
       expect(lum(t.outer)).toBeGreaterThan(lum(t.inner) * 3);
     }
+  });
+});
+
+describe('gift boxes (step 5)', () => {
+  const shape = buildTree(1225);
+
+  it('gives the same layout for the same seed', () => {
+    expect(buildGifts(shape, 77)).toEqual(buildGifts(shape, 77));
+    expect(buildGifts(shape, 77)).not.toEqual(buildGifts(shape, 78));
+  });
+
+  it('places 6-8 boxes that never overlap, off the trunk, low enough to leave it showing', () => {
+    const bare = shape.foliageBottomY - TREE_BASE_Y;
+    for (let seed = 1; seed <= 300; seed++) {
+      const gifts = buildGifts(shape, seed);
+      expect(gifts.length).toBeGreaterThanOrEqual(GIFT_MIN);
+      expect(gifts.length).toBeLessThanOrEqual(GIFT_MAX);
+      expect(new Set(gifts.map((g) => g.order)).size).toBe(gifts.length);
+      for (let i = 0; i < gifts.length; i++) {
+        const g = gifts[i];
+        expect(Math.hypot(g.x, g.z) - giftRadius(g)).toBeGreaterThan(shape.trunkRadius);
+        expect(g.h).toBeLessThanOrEqual(bare / 2 + 1e-9);
+        for (let j = i + 1; j < gifts.length; j++) expect(giftsOverlap(g, gifts[j])).toBe(false);
+      }
+    }
+  });
+
+  it('uses several sizes and colors', () => {
+    const gifts = buildGifts(shape);
+    const sizes = gifts.map((g) => g.w * g.d * g.h);
+    expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(2);
+    expect(new Set(gifts.map((g) => GIFT_PALETTE[g.color].box)).size).toBe(gifts.length);
+  });
+
+  it('drops each box 150 ms after the one before, then rests on the ground', () => {
+    expect(GIFT_STAGGER).toBeCloseTo(0.15, 6);
+    expect(giftAge(0, 0)).toBe(0);
+    expect(giftAge(0.3, 2)).toBeCloseTo(0, 6);
+    // Start: up in the air and not shown yet.
+    expect(giftLift(0)).toBe(GIFT_DROP);
+    expect(giftAlpha(0)).toBe(0);
+    // End: on the ground, fully shown, for every box.
+    const end = giftsDuration(8);
+    for (let order = 0; order < 8; order++) {
+      expect(giftLift(giftAge(end, order))).toBe(0);
+      expect(giftAlpha(giftAge(end, order))).toBe(1);
+    }
+    // It bounces: off the ground again for a moment after landing.
+    let bounced = false;
+    for (let t = 0.31; t < 0.7; t += 0.01) if (giftLift(t) > 0.05) bounced = true;
+    expect(bounced).toBe(true);
+  });
+
+  it('state machine starts the boxes at step 5 and keeps them through theme changes', () => {
+    const sm = new StateMachine();
+    sm.debugSetState(4);
+    sm.update(1 / 60);
+    expect(sm.getProgress().giftsTime).toBe(0);
+    sm.debugSetState(5);
+    for (let i = 0; i < 60; i++) sm.update(1 / 60);
+    expect(sm.getProgress().giftsTime).toBeCloseTo(1, 3);
+    expect(sm.getProgress().gifts).toBe(1);
+    sm.changeThemeManually();
+    sm.update(1 / 60);
+    expect(sm.getProgress().gifts).toBe(1);
+  });
+});
+
+describe('aurora (step 6)', () => {
+  it('shows up over 3 seconds, then holds', () => {
+    expect(AURORA_SECONDS).toBe(3);
+    expect(auroraReveal(0)).toBe(0);
+    expect(auroraReveal(1.5)).toBeGreaterThan(0.3);
+    expect(auroraReveal(1.5)).toBeLessThan(0.7);
+    expect(auroraReveal(3)).toBe(1);
+    expect(auroraReveal(30)).toBe(1);
+  });
+
+  it('state machine reaches full aurora 3 seconds after step 6', () => {
+    const sm = new StateMachine();
+    sm.debugSetState(6);
+    sm.update(1 / 60);
+    expect(sm.getProgress().aurora).toBeLessThan(0.01);
+    for (let i = 0; i < 179; i++) sm.update(1 / 60);
+    expect(sm.getProgress().aurora).toBeCloseTo(1, 3);
+    for (let i = 0; i < 300; i++) sm.update(1 / 60);
+    expect(sm.getProgress().aurora).toBe(1);
+  });
+
+  it('keeps the upper middle clear and stays in the upper half', () => {
+    expect(auroraMask(AURORA_CLEAR.x, AURORA_CLEAR.y)).toBe(0);
+    expect(auroraMask(0.32, 0.2)).toBe(0);
+    expect(auroraMask(0.9, 0.3)).toBe(1);
+    expect(auroraMask(0.9, 0.55)).toBe(0);
   });
 });

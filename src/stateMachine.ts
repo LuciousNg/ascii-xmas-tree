@@ -7,7 +7,7 @@ import {
   SceneProgress,
   StateId,
 } from './types';
-import { GROWTH_SECONDS, SPROUT_SECONDS } from './scenes/timeline';
+import { auroraReveal, GROWTH_SECONDS, SPROUT_SECONDS } from './scenes/timeline';
 
 type StateListener = (state: StateId) => void;
 type ThemeListener = (theme: ColorThemeId) => void;
@@ -30,7 +30,9 @@ function initialProgress(): SceneProgress {
     starFlash: 0,
     lights: 0,
     gifts: 0,
+    giftsTime: 0,
     aurora: 0,
+    auroraTime: 0,
     sky: 0,
     snowIntensity: 0.06,
     spin: 0,
@@ -205,8 +207,22 @@ export class StateMachine {
       }
     }
 
-    p.gifts = damp(p.gifts, s >= 5 ? 1 : 0, 2.8, clampedDt);
-    p.aurora = damp(p.aurora, s >= 6 ? 1 : 0, 1.2, clampedDt);
+    // Gifts and aurora run their own clocks from their step on; after a reset they fade out
+    // and the clocks start over once they are gone.
+    if (s >= 5) {
+      p.gifts = 1;
+      p.giftsTime += clampedDt;
+    } else {
+      p.gifts = damp(p.gifts, 0, 2.8, clampedDt);
+      if (p.gifts < 0.01) p.giftsTime = 0;
+    }
+    if (s >= 6) {
+      p.auroraTime += clampedDt;
+      p.aurora = auroraReveal(p.auroraTime);
+    } else {
+      p.aurora = damp(p.aurora, 0, 1.6, clampedDt);
+      if (p.aurora < 0.01) p.auroraTime = 0;
+    }
     p.sky = damp(p.sky, s >= 7 ? 1 : 0, 1.2, clampedDt);
     p.snowIntensity = damp(p.snowIntensity, s === 0 ? 0.06 : 0.22, 2.2, clampedDt);
     p.spin = damp(p.spin, this.spinning ? 1 : 0, this.spinning ? 1.2 : 0.8, clampedDt);

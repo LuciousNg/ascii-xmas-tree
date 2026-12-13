@@ -10,7 +10,8 @@
     "test": "vitest run",
     "check-ui": "node scripts/check-ui.mjs",
     "check-scenes": "node scripts/check-scenes.mjs",
-    "bench": "node scripts/bench-glyphs.mjs"
+    "bench": "node scripts/bench-glyphs.mjs",
+    "bench:layers": "node scripts/bench-glyphs.mjs layers"
   },
   "devDependencies": {
     "playwright": "^1.66.0",

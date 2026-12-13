@@ -1,6 +1,16 @@
-import { createAuroraParticles } from './scenes/auroraLayer';
-import { Camera, CellGrid, hash01, KIND_OTHER, KIND_TREE } from './scenes/cellGrid';
-import { createGiftsParticles } from './scenes/giftsLayer';
+import {
+  AURORA_BANDS,
+  AURORA_BOTTOM,
+  AuroraCurtain,
+  auroraColor,
+  auroraMask,
+  AuroraSparkle,
+  bandEdge,
+  bandEnvelope,
+  createAuroraSparkles,
+} from './scenes/auroraLayer';
+import { CAM_DIST, Camera, CellGrid, hash01, KIND_OTHER, KIND_TREE, TILT } from './scenes/cellGrid';
+import { buildGifts, Gift, GIFT_PALETTE } from './scenes/giftsLayer';
 import {
   GROUND_COLORS,
   GROUND_GLYPHS,
@@ -22,6 +32,9 @@ import { GLYPH_FONT_FAMILY, GlyphAtlas, glyphPx } from './scenes/spriteAtlas';
 import {
   DROP_END,
   dropFall,
+  giftAge,
+  giftAlpha,
+  giftLift,
   grassGrowth,
   groundFront,
   ornamentReveal,
@@ -37,6 +50,7 @@ import {
 import {
   buildOrnaments,
   buildTree,
+  LIGHT,
   Ornament,
   ORNAMENT_COLOR,
   rasterTree,
@@ -53,7 +67,7 @@ import {
   TreeShape,
   TRUNK_COLORS,
 } from './scenes/treeLayer';
-import { COLOR_THEMES, ColorThemeId, GlyphParticle, SceneProgress } from './types';
+import { COLOR_THEMES, ColorThemeId, SceneProgress } from './types';
 
 // One turn in 20 s normally, one turn in 4 s while the wrist shakes.
 const ROT_SPEED_BASE = (Math.PI * 2) / 20;
@@ -100,6 +114,18 @@ const DECORATION_COLORS = [
   ['#E8C860', '#FFF1B8'],
 ] as const;
 
+/** Gift faces, dark to bright: the glyph gets denser as the face gets brighter. */
+const GIFT_GLYPHS = ['=', '+', 'x', '%', '#', '@'] as const;
+const GIFT_SHADES = 6;
+/** Fixed brightness of a box's top (lit from above), above any side. */
+const GIFT_TOP_LIGHT = 0.93;
+const GIFT_SIDE_DARK = 0.2;
+const GIFT_SIDE_LIT = 0.55;
+/** Aurora curtain: one pixel per this many CSS px (more when cells were made bigger). */
+const AURORA_DIV = 8;
+const AURORA_DIV_LOW = 12;
+const AURORA_SPARKLES = 96;
+
 // Placeholder for step 7 (real constellation comes in G4): a few linked stars.
 const SKY_PLACEHOLDER: ReadonlyArray<readonly [number, number]> = [
   [-0.05, 0.02],
@@ -140,6 +166,12 @@ export interface RendererStats {
   frameMs: number;
   /** Time render() itself takes, ms. */
   renderMs: number;
+  /** Time spent placing the gift boxes into the grid, ms (their drawing is in renderMs). */
+  giftsMs: number;
+  /** Glyph samples the gift boxes wrote. */
+  giftCells: number;
+  /** Time spent on the aurora (curtain and sparkles), ms. */
+  auroraMs: number;
 }
 
 interface Spark {
@@ -176,8 +208,16 @@ export class AsciiRenderer {
   /** Step 4: gold, ice-blue baubles and small stars hung as the string of lights passes. */
   private readonly decorations: Ornament[];
   private readonly stars: SkyStar[];
-  private readonly giftsParticles: GlyphParticle[];
-  private readonly auroraParticles: GlyphParticle[];
+  private readonly gifts: Gift[];
+  /** Per gift: [box, ribbon] shades from dark to light, as hex. */
+  private readonly giftShades: Array<[string[], string[]]>;
+  private readonly aurora: AuroraCurtain;
+  private readonly auroraSparkles: AuroraSparkle[];
+  private readonly sparkleColors: string[];
+  private auroraTick = 0;
+  private giftsMs = 0;
+  private giftCells = 0;
+  private auroraMs = 0;
   private readonly sparks: Spark[];
   private readonly snowSystem: SnowSystem;
 
@@ -264,8 +304,23 @@ export class AsciiRenderer {
     this.ornaments = buildOrnaments(this.shape);
     this.decorations = buildOrnaments(this.shape, DECORATION_SEED, DECORATION_COUNT);
     this.stars = createStarField();
-    this.giftsParticles = createGiftsParticles();
-    this.auroraParticles = createAuroraParticles();
+    this.gifts = buildGifts(this.shape);
+    this.giftShades = this.gifts.map((g) => {
+      const { box, ribbon } = GIFT_PALETTE[g.color];
+      const ramp = (hex: string) =>
+        Array.from({ length: GIFT_SHADES }, (_, i) => {
+          const t = i / (GIFT_SHADES - 1);
+          return t < 0.6 ? mixHex(mixHex(hex, SKY_HORIZON, 0.6), hex, t / 0.6) : mixHex(hex, '#FFF4DC', ((t - 0.6) / 0.4) * 0.4);
+        });
+      return [ramp(box), ramp(ribbon)];
+    });
+    this.aurora = new AuroraCurtain();
+    this.auroraSparkles = createAuroraSparkles(AURORA_SPARKLES);
+    this.sparkleColors = this.auroraSparkles.map((sp) => {
+      const rgb = [0, 0, 0];
+      auroraColor(sp.u, rgb);
+      return mixHex(`#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, '#F2FFF8', 0.45);
+    });
     this.snowSystem = new SnowSystem();
     const rng = mulberry32(4242);
     this.sparks = Array.from({ length: 48 }, () => ({
@@ -329,6 +384,9 @@ export class AsciiRenderer {
       sprites: this.atlas.spriteCount(),
       frameMs: this.frameMs,
       renderMs: this.renderMs,
+      giftsMs: this.giftsMs,
+      giftCells: this.giftCells,
+      auroraMs: this.auroraMs,
     };
   }
 
@@ -356,6 +414,9 @@ export class AsciiRenderer {
     ctx.globalAlpha = 1;
     ctx.fillStyle = this.skyGradient ?? SKY_TOP;
     ctx.fillRect(0, 0, this.width, this.height);
+    const auroraStart = performance.now();
+    this.drawAurora(progress.aurora);
+    let auroraMs = performance.now() - auroraStart;
     this.drawSnow(0, 2);
 
     // Everything else goes into the character grid, nearest glyph per cell.
@@ -363,12 +424,19 @@ export class AsciiRenderer {
     const grid = this.grid;
     grid.clear();
     this.plotSky();
+    const sparkStart = performance.now();
+    this.plotAuroraSparkles(progress.aurora);
+    auroraMs += performance.now() - sparkStart;
+    this.auroraMs = auroraMs;
     this.plotDrop(progress);
     this.plotSprout(progress);
     if (progress.tree > 0.01) {
       rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: progress.growth, presence: progress.tree });
     }
     this.plotOrnaments(progress);
+    const giftsStart = performance.now();
+    this.giftCells = this.plotGifts(progress.gifts, progress.giftsTime);
+    this.giftsMs = performance.now() - giftsStart;
     for (const list of [this.overCells, this.overChars, this.overColors, this.overAlphas, this.overGlows, this.overTop]) list.length = 0;
     this.plotDecorations(progress);
     this.plotSweep(progress);
@@ -407,13 +475,19 @@ export class AsciiRenderer {
     if (ms > 0 && ms < 100) this.frameMs = this.frameMs * 0.9 + ms * 0.1;
   }
 
-  /** Times the whole tree drawn unseen into the glyph layer (cleared again before the frame). */
+  /**
+   * Times the whole scene of the last steps drawn unseen (tree, gift boxes, aurora curtain); the
+   * glyph layer is cleared again before the frame.
+   */
   private calibrate(theme: ColorThemeId): void {
     const grid = this.grid;
     const start = performance.now();
     grid.clear();
     rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: 1, presence: 1 });
+    this.plotGifts(1, 60);
     const cells = this.drawGrid();
+    this.aurora.resize(this.width, this.height, AURORA_DIV);
+    this.aurora.paint(this.elapsed, 1);
     const ms = performance.now() - start;
     this.calibrateFrames++;
     if (this.calibrateFrames <= CALIBRATE_SKIP) return;
@@ -986,28 +1060,203 @@ export class AsciiRenderer {
     }
   }
 
-  // ---------- Steps 5-7 placeholders (G4 replaces them) ----------
+  // ---------- Step 5: gift boxes ----------
+
+  /**
+   * Gift boxes standing round the foot, turning with the tree. Each box drops in after the one
+   * before, bounces and settles. Returns the glyph samples written.
+   */
+  private plotGifts(presence: number, seconds: number): number {
+    if (presence < 0.01) return 0;
+    const cosR = Math.cos(this.cam.rotY);
+    const sinR = Math.sin(this.cam.rotY);
+    let written = 0;
+    for (let i = 0; i < this.gifts.length; i++) {
+      const g = this.gifts[i];
+      const age = giftAge(seconds, g.order);
+      if (age <= 0) continue;
+      written += this.plotBox(i, TREE_BASE_Y + giftLift(age) * g.h, giftAlpha(age) * presence, cosR, sinR);
+    }
+    return written;
+  }
+
+  /**
+   * One box with its floor at height y0: the top and the sides that face the camera, each sampled
+   * about twice per cell between its four projected corners. The top is always the brightest
+   * face; the sides take the tree's light (left lit, right in shade), and the glyph changes with
+   * the brightness. A ribbon crosses the top and runs down the middle of each side; a bow sits on top.
+   */
+  private plotBox(index: number, y0: number, alpha: number, cosR: number, sinR: number): number {
+    const g = this.gifts[index];
+    const cam = this.cam;
+    const grid = this.grid;
+    const a = this.atlas;
+    const [boxHex, ribbonHex] = this.giftShades[index];
+    const boxIds = boxHex.map((c) => a.colorId(c));
+    const ribbonIds = ribbonHex.map((c) => a.colorId(c));
+    const glyphIds = GIFT_GLYPHS.map((c) => a.charId(c));
+    const cy = Math.cos(g.yaw);
+    const sy = Math.sin(g.yaw);
+    const hw = g.w / 2;
+    const hd = g.d / 2;
+    const y1 = y0 + g.h;
+    // Ribbon half width, as a fraction of each half side.
+    const rib = Math.max(1.6, 0.1 * Math.min(g.w, g.d));
+    const ribU = rib / hw;
+    const ribV = rib / hd;
+    // View position of a local point (u, v in -1..1 across width and depth).
+    const viewX = (u: number, v: number) => {
+      const tx = g.x + u * hw * cy - v * hd * sy;
+      const tz = g.z + u * hw * sy + v * hd * cy;
+      return [tx * cosR - tz * sinR, tx * sinR + tz * cosR];
+    };
+    const camY = CAM_DIST * Math.sin(TILT);
+    const camZ = CAM_DIST * Math.cos(TILT);
+    const [lx, , lz] = LIGHT;
+    let written = 0;
+
+    // A face: corner (s, t) = (0, 0), (1, 0), (0, 1), (1, 1) as view points; returns false if hidden.
+    const px = new Float32Array(4);
+    const py = new Float32Array(4);
+    const pd = new Float32Array(4);
+    const face = (pts: number[][], light: number, ribbon: (s: number, t: number) => boolean) => {
+      for (let k = 0; k < 4; k++) {
+        if (!cam.projectView(pts[k][0], pts[k][1], pts[k][2])) return;
+        px[k] = cam.sx;
+        py[k] = cam.sy;
+        pd[k] = cam.depth;
+      }
+      const ns = Math.max(2, Math.ceil(Math.max(Math.abs(px[1] - px[0]) / grid.cw, Math.abs(py[1] - py[0]) / grid.ch) * 2) + 1);
+      const nt = Math.max(2, Math.ceil(Math.max(Math.abs(px[2] - px[0]) / grid.cw, Math.abs(py[2] - py[0]) / grid.ch) * 2) + 1);
+      for (let j = 0; j <= nt; j++) {
+        const t = j / nt;
+        for (let i = 0; i <= ns; i++) {
+          const s = i / ns;
+          const w0 = (1 - s) * (1 - t);
+          const w1 = s * (1 - t);
+          const w2 = (1 - s) * t;
+          const w3 = s * t;
+          const x = px[0] * w0 + px[1] * w1 + px[2] * w2 + px[3] * w3;
+          const yy = py[0] * w0 + py[1] * w1 + py[2] * w2 + py[3] * w3;
+          const col = Math.floor(x / grid.cw);
+          const row = Math.floor(yy / grid.ch);
+          // A slight per-cell grain, below one step, so a face is not one flat pattern.
+          const level = Math.min(0.999, Math.max(0, light + 0.12 * (hash01(col, row, 41 + index) - 0.5)));
+          const k = Math.floor(level * GIFT_SHADES);
+          const onRibbon = ribbon(s, t);
+          const ids = onRibbon ? ribbonIds : boxIds;
+          const depth = pd[0] * w0 + pd[1] * w1 + pd[2] * w2 + pd[3] * w3;
+          if (grid.plot(col, row, depth, glyphIds[Math.min(GIFT_GLYPHS.length - 1, k + (onRibbon ? 1 : 0))], ids[k], alpha, 0, KIND_OTHER)) written++;
+        }
+      }
+    };
+
+    // Top: corners (-1,-1), (1,-1), (-1,1), (1,1) in (u, v).
+    const c00 = viewX(-1, -1);
+    const c10 = viewX(1, -1);
+    const c01 = viewX(-1, 1);
+    const c11 = viewX(1, 1);
+    face(
+      [
+        [c00[0], y1, c00[1]],
+        [c10[0], y1, c10[1]],
+        [c01[0], y1, c01[1]],
+        [c11[0], y1, c11[1]],
+      ],
+      GIFT_TOP_LIGHT,
+      (s, t) => Math.abs(2 * s - 1) < ribU || Math.abs(2 * t - 1) < ribV,
+    );
+    // Sides: +u, -u (spanning v), +v, -v (spanning u). Drawn only when facing the camera.
+    const sides: Array<[number, number, number[], number[], boolean]> = [
+      [1, 0, c10, c11, false],
+      [-1, 0, c00, c01, false],
+      [0, 1, c01, c11, true],
+      [0, -1, c00, c10, true],
+    ];
+    for (const [nu, nv, e0, e1, alongU] of sides) {
+      // Outward normal in the view.
+      const tnx = nu * cy - nv * sy;
+      const tnz = nu * sy + nv * cy;
+      const nx = tnx * cosR - tnz * sinR;
+      const nz = tnx * sinR + tnz * cosR;
+      const mx = (e0[0] + e1[0]) / 2;
+      const mz = (e0[1] + e1[1]) / 2;
+      if (nx * (0 - mx) + nz * (camZ - mz) + 0 * camY <= 0) continue;
+      const lit = Math.max(0, nx * lx + nz * lz);
+      const light = GIFT_SIDE_DARK + (GIFT_SIDE_LIT - GIFT_SIDE_DARK) * lit;
+      const ribW = alongU ? ribU : ribV;
+      face(
+        [
+          [e0[0], y1, e0[1]],
+          [e1[0], y1, e1[1]],
+          [e0[0], y0, e0[1]],
+          [e1[0], y0, e1[1]],
+        ],
+        light,
+        (s) => Math.abs(2 * s - 1) < ribW,
+      );
+    }
+
+    // The bow: loops and a knot just above the middle of the top.
+    if (cam.project(g.x, y1 + 1.5, g.z, true)) {
+      const c0 = Math.floor(cam.sx / grid.cw);
+      const r0 = Math.floor(cam.sy / grid.ch) - 1;
+      const lit = ribbonIds[GIFT_SHADES - 1];
+      const mid = ribbonIds[GIFT_SHADES - 2];
+      const bow = Math.min(g.w, g.d) > 20 ? '((@))' : '(@)';
+      const half = (bow.length - 1) / 2;
+      for (let k = 0; k < bow.length; k++) {
+        const ch = bow[k];
+        if (grid.plot(c0 - half + k, r0, cam.depth - 2, a.charId(ch), ch === '@' ? lit : mid, alpha, ch === '@' ? 1 : 0, KIND_OTHER)) written++;
+      }
+    }
+    return written;
+  }
+
+  // ---------- Step 6: aurora ----------
+
+  /** The aurora curtain over the upper sky, under everything in the glyph layer. */
+  private drawAurora(strength: number): void {
+    if (strength < 0.005) return;
+    // Cells made bigger by the automatic quality: a coarser curtain, repainted every other frame.
+    const low = this.cellScale > 1.2;
+    this.aurora.resize(this.width, this.height, low ? AURORA_DIV_LOW : AURORA_DIV);
+    if (!low || strength < 1 || (this.auroraTick++ & 1) === 0) this.aurora.paint(this.elapsed, strength);
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(this.aurora.canvas, 0, 0, this.canvas.width, this.canvas.height * AURORA_BOTTOM);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
+  /** Small twinkling glyphs in the curtain; set behind the stars, which keep their cells. */
+  private plotAuroraSparkles(strength: number): void {
+    if (strength < 0.02) return;
+    const grid = this.grid;
+    const a = this.atlas;
+    const n = this.cellScale > 1.2 ? this.auroraSparkles.length >> 1 : this.auroraSparkles.length;
+    const t = this.elapsed;
+    for (let i = 0; i < n; i++) {
+      const sp = this.auroraSparkles[i];
+      const band = AURORA_BANDS[sp.band];
+      const y = bandEdge(band, sp.x, t) - sp.u * band.height;
+      const m = auroraMask(sp.x, y) * bandEnvelope(band, sp.x);
+      if (m < 0.15) continue;
+      const tw = 0.5 + 0.5 * Math.sin(t * sp.speed + sp.phase);
+      if (tw < 0.3) continue;
+      const char = tw > 0.93 ? '+' : tw > 0.65 ? ':' : '.';
+      grid.plotAt(sp.x * this.width, y * this.height, SKY_DEPTH + 5, a.charId(char), a.colorId(this.sparkleColors[i]), strength * m * (0.3 + 0.6 * tw), 0, KIND_OTHER);
+    }
+  }
+
+  // ---------- Step 7 placeholder (G4b replaces it) ----------
 
   private plotPlaceholders(progress: Readonly<SceneProgress>): void {
     const grid = this.grid;
     const a = this.atlas;
-    const cam = this.cam;
-    const put = (p: GlyphParticle, x: number, y: number, z: number, spin: boolean, alpha: number) => {
-      if (alpha <= 0.02 || !cam.project(x, y, z, spin)) return;
-      grid.plotAt(cam.sx, cam.sy, cam.depth, a.charId(p.char), a.colorId(p.color), alpha, p.glow && p.glow > 0.5 ? 1 : 0, KIND_OTHER);
-    };
-    if (progress.gifts > 0.01) {
-      const g = smoothstep(0, 1, progress.gifts);
-      for (const p of this.giftsParticles) put(p, p.x * 1.5, p.y - (1 - g) * 20, p.z * 1.5, true, (p.alpha ?? 0.85) * g);
-    }
-    if (progress.aurora > 0.01) {
-      const au = smoothstep(0, 1, progress.aurora);
-      for (const p of this.auroraParticles) {
-        const y = p.y + Math.sin(this.elapsed * 1.9 + p.phase) * 16;
-        const z = p.z + Math.cos(this.elapsed * 1.4 + p.phase) * 14;
-        put(p, p.x, y, z, false, (p.alpha ?? 0.6) * au * (0.62 + 0.38 * Math.sin(this.elapsed * 2.4 + p.phase)));
-      }
-    }
     if (progress.sky > 0.01) {
       const level = smoothstep(0, 1, progress.sky);
       const cx = this.width * 0.32;

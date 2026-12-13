@@ -118,3 +118,61 @@ export function sweepGlow(g: number): number {
 export function ornamentReveal(g: number, hN: number): number {
   return easeOutBack((sweepHeight(g) - hN - REVEAL_BAND) / ORNAMENT_POP);
 }
+
+// ---------- Step 5: gift boxes, one after another ----------
+// These take seconds since step 5 started, not a 0..1 timeline: the gap between boxes is fixed.
+
+/** Seconds between two boxes. */
+export const GIFT_STAGGER = 0.15;
+/** Seconds a box takes to fall onto the ground. */
+export const GIFT_FALL = 0.3;
+/** Seconds of small bounces after it lands. */
+export const GIFT_BOUNCE = 0.42;
+/** Height the box drops from, as a fraction of its own height. */
+export const GIFT_DROP = 1.6;
+
+/** Seconds since the box with drop order `order` started (negative before). */
+export function giftAge(seconds: number, order: number): number {
+  return seconds - order * GIFT_STAGGER;
+}
+
+/** Seconds until every one of `count` boxes has settled. */
+export function giftsDuration(count: number): number {
+  return (count - 1) * GIFT_STAGGER + GIFT_FALL + GIFT_BOUNCE;
+}
+
+/**
+ * Height of a box above the ground as a fraction of its own height: falls from GIFT_DROP, lands,
+ * bounces twice, smaller each time, and rests at 0.
+ */
+export function giftLift(age: number): number {
+  if (age <= 0) return GIFT_DROP;
+  if (age < GIFT_FALL) {
+    const x = age / GIFT_FALL;
+    return GIFT_DROP * (1 - x * x);
+  }
+  const b = age - GIFT_FALL;
+  if (b >= GIFT_BOUNCE) return 0;
+  // Two hops in the bounce time: the first 0.18 high, the second 0.05.
+  const first = 0.6 * GIFT_BOUNCE;
+  if (b < first) {
+    const x = b / first;
+    return 0.18 * 4 * x * (1 - x);
+  }
+  const x = (b - first) / (GIFT_BOUNCE - first);
+  return 0.05 * 4 * x * (1 - x);
+}
+
+/** A box fades in over its first moments in the air. */
+export function giftAlpha(age: number): number {
+  return clamp01(age / 0.08);
+}
+
+// ---------- Step 6: aurora ----------
+
+export const AURORA_SECONDS = 3;
+
+/** Aurora strength: 0 when step 6 starts, 1 after AURORA_SECONDS, then held. */
+export function auroraReveal(seconds: number): number {
+  return smoothstep(0, AURORA_SECONDS, seconds);
+}

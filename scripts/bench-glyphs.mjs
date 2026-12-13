@@ -13,6 +13,10 @@
 // Headless Chromium has no real screen: the numbers only compare the methods with each other;
 // they do not predict FPS in a normal browser window.
 // Usage: node scripts/bench-glyphs.mjs
+//        node scripts/bench-glyphs.mjs layers   (only the cost of each scene layer, see below)
+// The "layers" mode builds a renderer of its own on an empty page (no intro, no UI, no hand
+// tracker) and draws 240 frames each with the scene of step 4, step 5 and step 6 finished,
+// reporting ms per frame for the whole render and for the gift and aurora layers alone.
 
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -29,8 +33,80 @@ const MODES = [
   ['GPU', ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization']],
 ];
 
+const LAYERS_ONLY = process.argv.includes('layers');
+
+/** Average ms per frame of each scene layer, with a renderer of its own on an empty page. */
+async function benchLayers(browser, mode) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const benchUrl = new URL('bench-layers.html', url).href;
+  await page.route(benchUrl, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body style="margin:0;overflow:hidden"><canvas id="c"></canvas></body></html>' }),
+  );
+  await page.goto(benchUrl, { waitUntil: 'load' });
+  const rows = await page.evaluate(async () => {
+    const { AsciiRenderer } = await import('/src/asciiRenderer.ts');
+    await document.fonts.ready;
+    const r = new AsciiRenderer(document.getElementById('c'));
+    const base = {
+      ground: 1, sprout: 1, tree: 1, growth: 1, star: 1, starFlash: 0, lights: 1,
+      gifts: 0, giftsTime: 0, aurora: 0, auroraTime: 0, sky: 0, snowIntensity: 0.22, spin: 0,
+    };
+    const scenes = {
+      'Bước 4 (cây, sao, dây đèn)': base,
+      'Bước 5 (thêm hộp quà)': { ...base, gifts: 1, giftsTime: 60 },
+      'Bước 6 (thêm cực quang)': { ...base, gifts: 1, giftsTime: 60, aurora: 1, auroraTime: 60 },
+    };
+    const nextFrame = () => new Promise((res) => requestAnimationFrame(res));
+    // Let the automatic quality settle first (it decides once, after 0.3 s).
+    for (let i = 0; i < 60; i++) {
+      r.render(1 / 60, scenes['Bước 6 (thêm cực quang)'], 0, null);
+      await nextFrame();
+    }
+    const out = {};
+    for (const [name, p] of Object.entries(scenes)) {
+      let render = 0;
+      let gifts = 0;
+      let aurora = 0;
+      let frame = 0;
+      let last = await nextFrame();
+      const N = 240;
+      for (let i = 0; i < N + 20; i++) {
+        r.render(1 / 60, p, 0, null);
+        const st = r.getStats();
+        const now = await nextFrame();
+        if (i >= 20) {
+          render += st.renderMs;
+          gifts += st.giftsMs;
+          aurora += st.auroraMs;
+          frame += now - last;
+        }
+        last = now;
+      }
+      const st = r.getStats();
+      out[name] = {
+        'render tb': +(render / N).toFixed(2),
+        'hộp quà tb': +(gifts / N).toFixed(3),
+        'cực quang tb': +(aurora / N).toFixed(3),
+        'khung tb': +(frame / N).toFixed(2),
+        'mẫu hộp': st.giftCells,
+        'ô cây': st.treeParticles,
+      };
+    }
+    return out;
+  });
+  console.log(`\n== Từng lớp, chế độ vẽ: ${mode}, 1280x720, ms mỗi khung ==`);
+  console.table(rows);
+  await page.close();
+}
+
 try {
 for (const [mode, args] of MODES) {
+  if (LAYERS_ONLY) {
+    const browser = await chromium.launch({ args });
+    await benchLayers(browser, mode);
+    await browser.close();
+    continue;
+  }
   const browser = await chromium.launch({ args });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   await page.goto(url, { waitUntil: 'load' });
