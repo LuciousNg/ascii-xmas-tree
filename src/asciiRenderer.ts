@@ -1616,7 +1616,7 @@ export class AsciiRenderer {
     const ids: number[] = [];
     for (let g = 0; g < SPRINKLE_GLYPHS.length; g++) {
       for (let c = 0; c < SPRINKLE_COLORS.length; c++) {
-        ids.push(a.sprite(a.charId(SPRINKLE_GLYPHS[g]), a.colorId(SPRINKLE_COLORS[c]), glyphPx((5.5 + 1.6 * g) * k * d), g === 2 ? 1 : 0));
+        ids.push(a.sprite(a.charId(SPRINKLE_GLYPHS[g]), a.colorId(SPRINKLE_COLORS[c]), glyphPx((6.5 + 1.9 * g) * k * d), g >= 1 ? 1 : 0));
       }
     }
     const img = a.source();
@@ -1627,7 +1627,7 @@ export class AsciiRenderer {
       if (id < 0) continue;
       const tw = 0.5 + 0.5 * Math.sin(t * f.twinkle + f.phase);
       const bottom = Math.min(1, Math.max(0, (this.height - f.y) / 60));
-      const alpha = (0.35 + 0.65 * tw * tw) * bottom;
+      const alpha = (0.55 + 0.45 * tw * tw) * bottom;
       if (alpha <= 0.02) continue;
       ctx.globalAlpha = alpha;
       const x = (f.x + Math.sin(t * f.swaySpeed + f.phase) * f.sway) * d;

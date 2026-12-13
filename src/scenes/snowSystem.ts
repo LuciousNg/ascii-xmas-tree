@@ -98,13 +98,13 @@ export class SnowSystem {
         if (this.sprinkle.length >= max) continue;
         const big = rng();
         this.sprinkle.push({
-          x: x01 * width + (rng() + rng() + rng() - 1.5) * 22,
+          x: x01 * width + (rng() + rng() + rng() - 1.5) * 30,
           y: -4 - rng() * 10,
           vy: 0.11 + 0.07 * rng(),
           sway: 4 + 10 * rng(),
           swaySpeed: 1.2 + 1.6 * rng(),
           phase: rng() * Math.PI * 2,
-          glyph: big < 0.62 ? 0 : big < 0.88 ? 1 : 2,
+          glyph: big < 0.4 ? 0 : big < 0.75 ? 1 : 2,
           color: Math.floor(rng() * SPRINKLE_COLORS.length),
           twinkle: 3 + 5 * rng(),
         });

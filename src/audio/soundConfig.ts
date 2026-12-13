@@ -38,7 +38,7 @@ export const SOUND = {
 
   aurora: { notes: [130.81, 196.0, 246.94, 329.63] as readonly number[], cutoff: 900, rise: 3, peak: 0.05, hold: 0.022 },
 
-  line: { level: 0.055, length: 1.4, secondFigureOffset: 2, secondFigureLevel: 0.75, firstDegree: 10 },
+  line: { level: 0.05, length: 1.1, secondFigureOffset: 2, secondFigureLevel: 0.75, firstDegree: 14 },
   meteor: { length: 0.8, from: 2600, to: 1100, level: 0.035, noiseLevel: 0.03, sparkles: 3 },
 
   gliss: { length: 1, notes: 10, fromDegree: 21, toDegree: 8, level: 0.05 },
