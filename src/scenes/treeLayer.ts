@@ -29,11 +29,11 @@ const DROOP = 0.26;
 /** Height of trunk showing under the lowest tier, as a fraction of the tree height. */
 const TRUNK_SHOWING = 0.215;
 const TRUNK_RADIUS = 0.04 * TREE_HEIGHT;
-const TIER_SPAN = 1.25;
+const TIER_SPAN = 1.15;
 
 /** Light comes from the upper left, slightly in front: the left side is lit, the right in shade. */
 const LIGHT = (() => {
-  const v = [-0.9, 0.15, 0.42];
+  const v = [-1, 0.3, 0.35];
   const l = Math.hypot(v[0], v[1], v[2]);
   return v.map((c) => c / l);
 })();
@@ -86,7 +86,8 @@ export function edgeFactor(tier: TreeTier, angle: number): number {
 }
 
 function branchLength(tier: TreeTier, u: number): number {
-  return tier.radius * Math.pow(1 - u, 0.8);
+  // Concave: a narrow top that flares into a wide skirt, so every tier stands out from the next.
+  return tier.radius * Math.pow(1 - u, 1.15);
 }
 
 /** Height reached by the tip of a branch that starts at fraction u of the tier. */
@@ -261,8 +262,10 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       const len = Math.hypot(dr, dy) || 1;
       const nr = dy / len;
       const ny = -dr / len;
-      // Lighter on the rim of each tier (the branch tips), darker under the next tier.
-      const rim = Math.pow(1 - u, 6) * 0.3 - 0.22 * u * u;
+      // Lighter on the rim of each tier (the branch tips), dark under the skirt of the tier above.
+      const under = tier.index === shape.tiers.length - 1 ? 0.12 : 0.5;
+      const rimLight = Math.pow(1 - u, 4) * 0.34;
+      const rimShade = under * Math.pow(u, 1.5);
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
       for (let j = 0; j <= nA; j++) {
@@ -276,19 +279,26 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         // Needle texture fixed to the tree, so it turns with it.
         const ta = Math.floor((((theta % 6.2832) + 6.2832) % 6.2832) * (8 + 26 * (r / MAX_RADIUS)));
         const tex = hash01(ta, k, tier.index * 31 + 5);
-        let b = 0.05 + 0.9 * Math.pow(Math.max(0, d), 1.25) + rim + 0.26 * (tex - 0.5);
+        const lit = Math.max(0, d);
+        let b = 0.0 + 1.1 * Math.pow(lit, 1.15) + rimLight * (0.35 + 0.65 * lit) - rimShade + 0.22 * (tex - 0.5);
         let char: number;
         let color: number;
         let glow = 0;
         let alpha = st.presence;
         if (reveal < 1) {
-          // Just formed: light, sparse glyphs that settle into the foliage.
-          b = Math.min(1, b + (1 - reveal) * 0.6);
-          char = pal.formChars[Math.floor(tex * pal.formChars.length)];
-          color = reveal < 0.5 ? pal.formColor : shades[Math.min(nShade - 1, Math.floor(b * nShade))];
-          alpha *= 0.45 + 0.55 * reveal;
-          glow = 1;
-        } else if (k === 0 && tex > 0.78 && d > 0.25) {
+          // Just reached by the ring: the foliage fades in from dim, with a few sparkles.
+          if (tex > 0.88) {
+            char = pal.formChars[Math.floor(((tex - 0.88) / 0.12) * pal.formChars.length) % pal.formChars.length];
+            color = pal.formColor;
+            glow = 1;
+            alpha *= 0.4 + 0.6 * (1 - reveal);
+          } else {
+            const bb = Math.max(0, Math.min(0.999, b * (0.45 + 0.55 * reveal)));
+            char = ramp[Math.floor(bb * nRamp)];
+            color = shades[Math.floor(bb * nShade)];
+            alpha *= 0.2 + 0.8 * reveal;
+          }
+        } else if (k === 0 && tex > 0.8 && d > 0.55) {
           char = pal.snowChar;
           color = pal.snowColor;
         } else {

@@ -395,6 +395,7 @@ function bootstrap(): void {
         treeParticlesMax: sceneStats.treeParticlesMax,
         treeParticlesFloor: sceneStats.treeParticlesFloor,
         frameMs: sceneStats.frameMs,
+        renderMs: sceneStats.renderMs,
       },
       now
     );

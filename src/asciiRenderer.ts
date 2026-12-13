@@ -61,11 +61,17 @@ const GLYPH_SCALE = 1.2;
 /** Depth of the sky: behind everything. */
 const SKY_DEPTH = 1e6;
 
-// Automatic quality: average frame time over a window; above the limit, cells get bigger.
+// Automatic quality: cells get bigger only when frames are slow because of the drawing itself
+// (the hand tracker shares the main thread and makes frames long without any drawing cost),
+// two windows in a row. It happens at most once, straight to the size that brings the drawing
+// time down to the target, so the scene never jumps again and again.
 const QUALITY_WINDOW_S = 2;
-const QUALITY_LIMIT_MS = 20;
-/** Each step drops the cell count by about 17%. */
-const QUALITY_STEP = 1 / Math.sqrt(0.83);
+const QUALITY_LIMIT_MS = 22;
+/** Average time render() itself takes before cells are made bigger. */
+const QUALITY_RENDER_MS = 9;
+/** Drawing time aimed at when cells are made bigger. */
+const QUALITY_TARGET_MS = 7;
+const QUALITY_SLOW_WINDOWS = 2;
 const QUALITY_MAX_SCALE = 1.8;
 
 const SKY_STAR_COLOR = '#EEF2FF';
@@ -76,9 +82,17 @@ const DROP_COLORS = ['#DFF6FF', '#8FCFF5'] as const;
 const STAR_CORE = '#FFF4C4';
 const STAR_RAY = '#F2DE96';
 const STAR_DIM = '#B9A56A';
-const SWEEP_PALETTE = ['#F4F1FF', '#BDEFD0', '#CDB8F5', '#F6B8DA', '#AFCBF7', '#A6E8C0'] as const;
+const SWEEP_PALETTE = ['#E9E4FF', '#B9A8F0', '#A9C4F5', '#F2B6D6', '#C9B8F2', '#9FD9E8'] as const;
 const SPARK_COLOR = '#EAF6FF';
 const ORNAMENT_LIGHT = '#FF7A86';
+const DECORATION_SEED = 9871;
+const DECORATION_COUNT = 24;
+/** [dark, lit] for each decoration kind; the last kind is a small star, not a ball. */
+const DECORATION_COLORS = [
+  ['#C8962E', '#F3D27A'],
+  ['#5E8FCC', '#B8D6F5'],
+  ['#E8C860', '#FFF1B8'],
+] as const;
 
 // Placeholder for step 7 (real constellation comes in G4): a few linked stars.
 const SKY_PLACEHOLDER: ReadonlyArray<readonly [number, number]> = [
@@ -110,6 +124,8 @@ export interface RendererStats {
   drawn: number;
   sprites: number;
   frameMs: number;
+  /** Time render() itself takes, ms. */
+  renderMs: number;
 }
 
 interface Spark {
@@ -143,6 +159,8 @@ export class AsciiRenderer {
 
   private readonly shape: TreeShape;
   private readonly ornaments: Ornament[];
+  /** Step 4: gold, ice-blue baubles and small stars hung as the string of lights passes. */
+  private readonly decorations: Ornament[];
   private readonly stars: SkyStar[];
   private readonly giftsParticles: GlyphParticle[];
   private readonly auroraParticles: GlyphParticle[];
@@ -165,6 +183,10 @@ export class AsciiRenderer {
   private qualityTime = 0;
   private qualityMs = 0;
   private qualityFrames = 0;
+  private qualityRenderMs = 0;
+  private slowWindows = 0;
+  private qualityDone = false;
+  private renderMs = 0;
   private frameMs = 16.7;
   private lastFrameMs = 16.7;
 
@@ -191,6 +213,7 @@ export class AsciiRenderer {
 
     this.shape = buildTree();
     this.ornaments = buildOrnaments(this.shape);
+    this.decorations = buildOrnaments(this.shape, DECORATION_SEED, DECORATION_COUNT);
     this.stars = createStarField();
     this.giftsParticles = createGiftsParticles();
     this.auroraParticles = createAuroraParticles();
@@ -256,6 +279,7 @@ export class AsciiRenderer {
       drawn: this.grid.n,
       sprites: this.atlas.spriteCount(),
       frameMs: this.frameMs,
+      renderMs: this.renderMs,
     };
   }
 
@@ -264,6 +288,7 @@ export class AsciiRenderer {
   }
 
   public render(dt: number, progress: Readonly<SceneProgress>, theme: ColorThemeId, sprinkleX: number | null): void {
+    const start = performance.now();
     this.trackQuality(dt);
     if (this.atlas.isFull()) {
       this.atlas.clear();
@@ -293,6 +318,7 @@ export class AsciiRenderer {
       rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: progress.growth, presence: progress.tree });
     }
     this.plotOrnaments(progress);
+    this.plotDecorations(progress);
     this.plotSweep(progress);
     this.plotLights(progress);
     if (progress.star > 0.01) this.plotTopStar(progress);
@@ -320,6 +346,7 @@ export class AsciiRenderer {
     ctx.globalAlpha = 1;
     this.snowSystem.renderFingerSnow(ctx, this.elapsed, this.height);
     this.atlas.refreshSnapshot();
+    this.renderMs = performance.now() - start;
   }
 
   /** Makes cells about 17% fewer after a 2 s window whose frames average over 20 ms. */
@@ -333,16 +360,27 @@ export class AsciiRenderer {
     this.frameMs = this.frameMs * 0.9 + ms * 0.1;
     this.qualityTime += dt;
     this.qualityMs += ms;
+    this.qualityRenderMs += this.renderMs;
     this.qualityFrames++;
     if (this.qualityTime < QUALITY_WINDOW_S) return;
     const avg = this.qualityMs / this.qualityFrames;
-    const roomLeft = this.treeCells > 0 ? this.treeCells * 0.83 >= TREE_CELLS_FLOOR : this.cellScale < QUALITY_MAX_SCALE;
-    if (avg > QUALITY_LIMIT_MS && roomLeft) {
-      this.cellScale *= QUALITY_STEP;
-      this.resizeGrid();
+    const avgRender = this.qualityRenderMs / this.qualityFrames;
+    const slow = avg > QUALITY_LIMIT_MS && avgRender > QUALITY_RENDER_MS;
+    this.slowWindows = slow ? this.slowWindows + 1 : 0;
+    if (!this.qualityDone && this.slowWindows >= QUALITY_SLOW_WINDOWS) {
+      // Cell count goes with 1 / scale^2, and the drawing time roughly with the cell count.
+      let scale = this.cellScale * Math.sqrt(avgRender / QUALITY_TARGET_MS);
+      if (this.treeCells > 0) scale = Math.min(scale, this.cellScale * Math.sqrt(this.treeCells / TREE_CELLS_FLOOR));
+      scale = Math.min(QUALITY_MAX_SCALE, scale);
+      if (scale > this.cellScale * 1.02) {
+        this.cellScale = scale;
+        this.resizeGrid();
+      }
+      this.qualityDone = true;
     }
     this.qualityTime = 0;
     this.qualityMs = 0;
+    this.qualityRenderMs = 0;
     this.qualityFrames = 0;
   }
 
@@ -351,12 +389,15 @@ export class AsciiRenderer {
     if (pal) return pal;
     const a = this.atlas;
     const { inner, outer } = COLOR_THEMES[theme];
-    const dark = mixHex(inner, '#000000', 0.1);
-    const light = mixHex(outer, '#FFFFFF', 0.22);
+    // Mostly a deep, rich tone; only the lit side climbs to the light color, like the video.
+    // The shaded side sinks toward the night sky instead of ending on a hard edge.
+    const dark = mixHex(inner, SKY_HORIZON, 0.55);
+    const mid = mixHex(inner, outer, 0.45);
+    const light = mixHex(outer, '#EEF3EC', 0.5);
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {
       const t = i / (TREE_SHADE_LEVELS - 1);
-      shades.push(a.colorId(t < 0.6 ? mixHex(dark, outer, t / 0.6) : mixHex(outer, light, (t - 0.6) / 0.4)));
+      shades.push(a.colorId(t < 0.45 ? mixHex(dark, mid, t / 0.45) : t < 0.78 ? mixHex(mid, outer, (t - 0.45) / 0.33) : mixHex(outer, light, (t - 0.78) / 0.22)));
     }
     pal = {
       ramp: TREE_RAMP.map((c) => a.charId(c)),
@@ -628,35 +669,52 @@ export class AsciiRenderer {
     const a = this.atlas;
     const shape = this.shape;
     const y = TREE_BASE_Y + Math.min(1, sweepHeight(progress.growth)) * TREE_HEIGHT;
-    const ringR = (ang: number) => Math.max(shape.radiusAt(y, ang), shape.trunkRadius) * 1.16 + 5;
+    // A thick pastel ring, wider than the foliage, with a faint dotted orbit outside it. Angles
+    // here are in the view; the ring leans toward the viewer (back raised, front lowered) so it
+    // always reads as an ellipse seen from above, as in the video, even near the eye's height.
+    const ringR = (ang: number) => Math.max(shape.radiusAt(y, ang - cam.rotY) * 1.28, 0.22 * TREE_MAX_RADIUS) + 6;
+    const LEAN = 0.32;
     const colors = SWEEP_PALETTE.map((c) => a.colorId(c));
-    const bar = a.charId('=');
-    const full = a.charId('@');
-    const dots = a.charId(':');
+    const bandChars = ['=', '#', '@', '#', '='].map((c) => a.charId(c));
+    const backChar = a.charId(':');
     const rowWorld = grid.ch / cam.unitPx;
     const rMax = ringR(0);
-    const n = Math.max(24, Math.ceil(((2 * Math.PI * rMax * cam.unitPx) / grid.cw) * 1.3));
+    const n = Math.max(32, Math.ceil(((2 * Math.PI * rMax * cam.unitPx) / grid.cw) * 1.5));
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2;
       const r = ringR(ang);
-      const color = colors[Math.floor((ang / (Math.PI * 2)) * 12 + this.elapsed * 1.5) % colors.length];
-      for (const k of [-1, 0, 1]) {
-        if (!cam.project(Math.cos(ang) * r, y + k * rowWorld * 0.95, Math.sin(ang) * r, true)) continue;
-        const outer = k !== 0;
-        const char = outer ? bar : cam.front > 0 ? full : dots;
-        grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, glow * (outer ? 0.85 : 1), 1, KIND_OTHER);
+      const color = colors[Math.floor((ang / (Math.PI * 2)) * 10 + this.elapsed * 1.2) % colors.length];
+      for (let k = -2; k <= 2; k++) {
+        const z = Math.sin(ang) * r;
+        if (!cam.project(Math.cos(ang) * r, y + k * rowWorld * 0.9 - LEAN * z, z, false)) continue;
+        const front = cam.front > 0;
+        const edge = Math.abs(k) === 2;
+        const char = front ? bandChars[k + 2] : edge ? backChar : bandChars[k + 2];
+        const al = glow * (front ? (edge ? 0.7 : 1) : edge ? 0.35 : 0.6);
+        grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, al, front && !edge ? 1 : 0, KIND_OTHER);
       }
     }
-    // Sparks rise from the ring and fade.
+    const orbit = a.colorId(SPARK_COLOR);
+    const orbitR = rMax * 1.5;
+    const m = Math.ceil(((2 * Math.PI * orbitR * cam.unitPx) / grid.cw) * 0.9);
+    for (let i = 0; i < m; i++) {
+      if (hash01(i, 77) < 0.35) continue;
+      const ang = (i / m) * Math.PI * 2 + this.elapsed * 0.25;
+      const z = Math.sin(ang) * orbitR;
+      if (!cam.project(Math.cos(ang) * orbitR, y - rowWorld * 0.5 - LEAN * z, z, false)) continue;
+      grid.plotAt(cam.sx, cam.sy, cam.depth, a.charId(i % 3 === 0 ? '.' : ':'), orbit, glow * 0.45, 0, KIND_OTHER);
+    }
+    // Sparks rise from the ring in a thin column up to where the star will sit.
     const spark = a.colorId(SPARK_COLOR);
+    const climb = TREE_TOP_Y + 0.04 * TREE_HEIGHT - y;
     for (const s of this.sparks) {
       const life = (this.elapsed * s.speed + s.phase) % 1;
-      const sy = y + life * 0.22 * TREE_HEIGHT;
-      const r = rMax * s.reach * (1 - 0.7 * life);
-      const ang = s.angle + this.elapsed * 0.4;
-      if (!cam.project(Math.cos(ang) * r, sy, Math.sin(ang) * r, true)) continue;
-      const char = a.charId(life < 0.25 ? '+' : life < 0.6 ? ':' : '.');
-      grid.plotAt(cam.sx, cam.sy, cam.depth, char, spark, glow * (1 - life), 1, KIND_OTHER);
+      const sy = y + rowWorld + life * climb;
+      const spread = (1 - life) * 0.16 * TREE_MAX_RADIUS * s.reach;
+      const ang = s.angle + this.elapsed * 0.6;
+      if (!cam.project(Math.cos(ang) * spread, sy, Math.sin(ang) * spread, true)) continue;
+      const char = a.charId(life < 0.3 ? ':' : life < 0.7 ? '.' : "'");
+      grid.plotAt(cam.sx, cam.sy, cam.depth, char, spark, glow * (0.9 - 0.6 * life), life < 0.3 ? 1 : 0, KIND_OTHER);
     }
   }
 
@@ -721,6 +779,48 @@ export class AsciiRenderer {
   // ---------- Step 4 ----------
 
   /** The light string: colored bulbs winding down from the star, hidden where it passes behind. */
+  /** Decorations appear one by one as the head of the string of lights winds past them. */
+  private plotDecorations(progress: Readonly<SceneProgress>): void {
+    const shown = progress.lights;
+    if (shown <= 0.002 || progress.tree < 0.01) return;
+    const grid = this.grid;
+    const a = this.atlas;
+    const headY = lightStringPoint(this.shape, Math.min(1, shown)).y;
+    const ball = a.charId('@');
+    for (let i = 0; i < this.decorations.length; i++) {
+      const o = this.decorations[i];
+      const pop = Math.min(1, (o.y - headY) / (0.04 * TREE_HEIGHT) + (shown >= 1 ? 1 : 0));
+      if (pop <= 0.05) continue;
+      if (!this.cam.project(o.x, o.y, o.z, true)) continue;
+      const col = Math.floor(this.cam.sx / grid.cw);
+      const row = Math.floor(this.cam.sy / grid.ch);
+      const depth = this.cam.depth - 7;
+      const alpha = Math.min(1, pop) * progress.tree;
+      const kind = i % DECORATION_COLORS.length;
+      const [darkHex, litHex] = DECORATION_COLORS[kind];
+      const dark = a.colorId(darkHex);
+      const lit = a.colorId(litHex);
+      if (kind === DECORATION_COLORS.length - 1) {
+        // A small star: a bright '*' with short twinkling arms.
+        const tw = 0.75 + 0.25 * Math.sin(this.elapsed * 3 + i * 1.3);
+        if (!grid.plot(col, row, depth, a.charId('*'), lit, alpha * tw, 1, KIND_OTHER)) continue;
+        grid.plot(col - 1, row, depth, a.charId('-'), dark, alpha * tw * 0.8, 0, KIND_OTHER);
+        grid.plot(col + 1, row, depth, a.charId('-'), dark, alpha * tw * 0.8, 0, KIND_OTHER);
+        grid.plot(col, row - 1, depth, a.charId('|'), dark, alpha * tw * 0.7, 0, KIND_OTHER);
+        grid.plot(col, row + 1, depth, a.charId('|'), dark, alpha * tw * 0.7, 0, KIND_OTHER);
+        continue;
+      }
+      // A ball 3 cells wide and 2 high, lit on its upper left, with a cap on top.
+      if (!grid.plot(col, row, depth, ball, lit, alpha, 1, KIND_OTHER)) continue;
+      grid.plot(col + 1, row, depth, ball, lit, alpha, 0, KIND_OTHER);
+      grid.plot(col + 2, row, depth, ball, dark, alpha, 0, KIND_OTHER);
+      grid.plot(col + 1, row - 1, depth, a.charId('^'), lit, alpha * 0.8, 0, KIND_OTHER);
+      if (pop > 0.6) {
+        for (let dc = 0; dc < 3; dc++) grid.plot(col + dc, row + 1, depth, ball, dark, alpha * (dc === 2 ? 0.8 : 1), 0, KIND_OTHER);
+      }
+    }
+  }
+
   private plotLights(progress: Readonly<SceneProgress>): void {
     const shown = progress.lights;
     if (shown <= 0.002 || progress.tree < 0.01) return;
@@ -738,10 +838,10 @@ export class AsciiRenderer {
       const p = lightStringPoint(this.shape, s);
       const f = (s * LIGHT_TURNS * BULBS_PER_TURN) % 1;
       const center = f > 0.25 && f < 0.75;
-      const tw = 0.8 + 0.2 * Math.sin(this.elapsed * 2 + p.color * 1.7 + Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN));
+      const tw = 0.85 + 0.15 * Math.sin(this.elapsed * 2 + p.color * 1.7 + Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN));
       for (const dy of [0, -0.95]) {
         if (!cam.project(p.x, p.y + dy * rowWorld, p.z, true)) continue;
-        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], tw * (center ? 0.9 : 0.7), 0, KIND_OTHER);
+        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], center ? 1 : 0.85 * tw, center ? 1 : 0, KIND_OTHER);
       }
     }
     // The head of the string, while it is still winding down: a small sparkle.

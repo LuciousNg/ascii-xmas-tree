@@ -14,6 +14,7 @@ export interface DebugInfo {
   treeParticlesMax: number;
   treeParticlesFloor: number;
   frameMs: number;
+  renderMs: number;
 }
 
 const REFRESH_MS = 100;
@@ -79,7 +80,7 @@ export class DebugPanel {
     this.lastRender = nowMs;
 
     const lines = [
-      `FPS: ${info.fps.toFixed(0)} (${info.frameMs.toFixed(1)} ms/khung)`,
+      `FPS: ${info.fps.toFixed(0)} (${info.frameMs.toFixed(1)} ms/khung, vẽ ${info.renderMs.toFixed(1)} ms)`,
       `Ô chữ cây: ${info.treeParticles}/${info.treeParticlesMax} (sàn ${info.treeParticlesFloor})`,
       `Bước hiện tại: ${info.state}`,
       `Còn khóa: ${Math.ceil(info.lockMs)} ms`,
