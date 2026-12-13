@@ -416,7 +416,7 @@ export class AsciiRenderer {
     // Five anchors: a cool shadow sinking into the night, the deep tone, the middle green, the
     // theme's light color, and a warm pale highlight; most of the tree sits in the middle three.
     const anchors = [
-      mixHex(inner, SKY_HORIZON, 0.35),
+      mixHex(inner, SKY_HORIZON, 0.45),
       inner,
       mixHex(inner, outer, 0.5),
       outer,
@@ -991,13 +991,20 @@ export class AsciiRenderer {
     const dch = grid.ch * this.dpr;
     let current = 1;
     ctx.globalAlpha = 1;
+    // Clear the ground under covered cells first: a glyph is bigger than its cell, so clearing
+    // between glyphs would cut pieces out of neighbors already drawn (dark specks).
+    for (let k = 0; k < grid.n; k++) {
+      const i = used[k];
+      if (!overGround[i] || ids[k] < 0) continue;
+      const col = i % cols;
+      ctx.clearRect(col * dcw, ((i - col) / cols) * dch, dcw + 1, dch + 1);
+    }
     for (let k = 0; k < grid.n; k++) {
       const id = ids[k];
       if (id < 0) continue;
       const i = used[k];
       const col = i % cols;
       const row = (i - col) / cols;
-      if (overGround[i]) ctx.clearRect(col * dcw, row * dch, dcw + 1, dch + 1);
       const al = alpha[i];
       if (al !== current) {
         ctx.globalAlpha = al;

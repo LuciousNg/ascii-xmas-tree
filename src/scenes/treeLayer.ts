@@ -241,7 +241,23 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
   }
 
   const sweep = g < 1;
-  for (const tier of shape.tiers) {
+  const tiers = shape.tiers;
+  for (const tier of tiers) {
+    // Where the skirt of the tier above covers this one: the band just under that rim gets a
+    // soft shadow, so each tier reads apart from the next without a hard dark line.
+    const above = tiers[tier.index + 1];
+    let uCover = 1;
+    if (above) {
+      const rimY = tipHeight(above, 0);
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 18; i++) {
+        const mid = (lo + hi) / 2;
+        if (tipHeight(tier, mid) < rimY) lo = mid;
+        else hi = mid;
+      }
+      uCover = (lo + hi) / 2;
+    }
     const tipY0 = tipHeight(tier, 0);
     const slantPx = Math.hypot(tier.radius, tier.yTop - tipY0) * cam.unitPx;
     const nU = Math.max(3, Math.ceil((slantPx / ch) * 1.9));
@@ -264,10 +280,10 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       const len = Math.hypot(dr, dy) || 1;
       const nr = dy / len;
       const ny = -dr / len;
-      // Lighter on the rim of each tier (the branch tips), dark under the skirt of the tier above.
-      const under = tier.index === shape.tiers.length - 1 ? 0.08 : 0.28;
+      // Lighter on the rim of each tier (the branch tips), a light shadow under the tier above.
       const rimLight = Math.pow(1 - u, 4) * 0.22;
-      const rimShade = under * Math.pow(u, 1.5);
+      const below = above ? smoothstep(0.45, 1, u / uCover) : 0;
+      const rimShade = 0.24 * below;
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
       for (let j = 0; j <= nA; j++) {
@@ -284,10 +300,9 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         // Clumps of branches, also fixed to the tree: lighter and darker masses, not flat bands.
         const clump = valueNoise(theta * 2.6 + tier.index * 7.3, u * 3.2, 17) - 0.5;
         const lit = Math.max(0, d);
-        let b = -0.06 + 1.22 * lit + rimLight * (0.35 + 0.65 * lit) + 0.22 * clump * (0.4 + lit) + 0.08 * (tex - 0.5);
-        // Under the skirt above it is darker in proportion, and a lit cell never drops to the
-        // darkest shades: no black specks or dark seams on the bright side.
-        b = Math.max(b * (1 - rimShade), 0.1 + 0.35 * lit);
+        // The shadow is softer on the dark side, where there is little light to take away.
+        const b =
+          -0.1 + 1.1 * lit + rimLight * (0.5 + 0.5 * lit) - rimShade * (0.45 + 0.55 * lit) + 0.3 * clump * (0.4 + lit) + 0.12 * (tex - 0.5);
         let char: number;
         let color: number;
         let glow = 0;
@@ -310,7 +325,9 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
           color = pal.snowColor;
         } else {
           const bb = b < 0 ? 0 : b > 0.999 ? 0.999 : b;
-          char = ramp[Math.floor(bb * nRamp)];
+          // Neighboring glyphs vary a little around the brightness, like needles.
+          const gi = Math.floor(bb * nRamp + (tex - 0.5) * 0.9);
+          char = ramp[gi < 0 ? 0 : gi >= nRamp ? nRamp - 1 : gi];
           color = shades[Math.floor(bb * nShade)];
           if (bb > 0.985) glow = 1;
         }
@@ -318,41 +335,8 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       }
     }
   }
-  return written + fillTreeHoles(grid);
+  return written;
 }
-
-/**
- * Fills single empty cells inside the foliage (where two tiers meet, no sample may land on a
- * cell and the night shows through as a dark speck or seam) with the glyph next to it.
- */
-function fillTreeHoles(grid: CellGrid): number {
-  const { cols, rows, kind, used, depth, char, color, alpha } = grid;
-  const n = grid.n;
-  let filled = 0;
-  for (let k = 0; k < n; k++) {
-    const i = used[k];
-    if (kind[i] !== KIND_TREE) continue;
-    const col = i % cols;
-    const row = (i - col) / cols;
-    // A hole of one or two cells below with tree under it, or to the right with tree after it.
-    for (let gap = 1; gap <= 2; gap++) {
-      if (row + gap + 1 >= rows || kind[i + cols] === KIND_TREE) break;
-      if (gap === 2 && kind[i + 2 * cols] === KIND_TREE) break;
-      const j = i + (gap + 1) * cols;
-      if (kind[j] !== KIND_TREE) continue;
-      for (let d = 1; d <= gap; d++) {
-        if (grid.plot(col, row + d, Math.max(depth[i], depth[j]), char[j], color[j], alpha[j], 0, KIND_TREE)) filled++;
-      }
-      break;
-    }
-    if (col + 2 < cols && kind[i + 1] !== KIND_TREE && kind[i + 2] === KIND_TREE) {
-      const j = depth[i] > depth[i + 2] ? i : i + 2;
-      if (grid.plot(col + 1, row, depth[j], char[j], color[j], alpha[j], 0, KIND_TREE)) filled++;
-    }
-  }
-  return filled;
-}
-
 
 export interface Ornament extends Vec3 {
   /** 0-based order in which the bauble appears. */
