@@ -1,51 +1,66 @@
 # ASCII Xmas Tree
 
-Cây thông Noel 3D vẽ bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam. Chạy hoàn toàn trên trình duyệt, hình ảnh camera không được gửi đi đâu.
+Cây thông Noel 3D vẽ bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam. Chạy hoàn toàn trên trình duyệt, hình ảnh camera không gửi đi đâu.
 
-Trạng thái: đang phát triển. Nhận diện cử chỉ và giao diện đã theo thiết kế mới; cảnh vẽ và âm thanh còn là bản tạm.
+## Cử chỉ
 
-## Thiết kế mục tiêu
-
-Làm theo thứ tự:
+Làm theo thứ tự (tên như trong app):
 
 | Bước | Cử chỉ | Kết quả |
 |---|---|---|
-| 1 | Xòe 1 bàn tay | Giọt nước rơi, mầm cây mọc |
-| 2 | Một tay xòe, tay kia xoay ngón trỏ | Mầm lớn thành cây thông |
-| 3 | Chụm ngón cái và ngón trỏ | Ngôi sao trên đỉnh |
-| 4 | Giơ một ngón trỏ và xoay đủ một vòng (chỉ giơ thì không tính) | Dây đèn quấn quanh cây |
-| 5 | Xòe cả 2 bàn tay, không chồng lên nhau, cao thấp tùy ý | Hộp quà |
-| 6 | Một tay giơ ngón trỏ và ngón út, ngón giữa và áp út co (hình sừng) | Cực quang |
-| 7 | Hai tay tạo hình trái tim | Một bất ngờ trên bầu trời |
+| 1 | Open one hand: xòe một bàn tay, giữ nửa giây | Giọt nước rơi, mầm cây mọc |
+| 2 | Open hand + circle: một tay xòe, tay kia xoay ngón trỏ | Mầm lớn thành cây thông |
+| 3 | Pinch: chụm đầu ngón cái và ngón trỏ, giữ nửa giây | Ngôi sao trên đỉnh |
+| 4 | Index circle: một ngón trỏ vẽ đủ một vòng trong 1,5 giây | Dây đèn quấn quanh cây |
+| 5 | Open both hands: xòe cả hai tay, tách nhau, giữ nửa giây | Hộp quà dưới gốc |
+| 6 | Horns: giơ ngón trỏ và ngón út, co ngón giữa và áp út | Cực quang |
+| 7 | Two-hand heart: hai đầu ngón trỏ chạm nhau ở trên, hai ngón cái ở dưới | Một bất ngờ trên bầu trời |
 
-Sau bước 6, dùng theo thứ tự bất kỳ:
+Từ bước 6, dùng theo thứ tự bất kỳ:
 
 | Cử chỉ | Kết quả |
 |---|---|
-| Chữ V | Đổi màu cây |
-| Rắc tay từ trên xuống | Tuyết rơi theo tay |
-| Khum tay, lắc cổ tay | Cây quay nhanh hơn |
+| V sign: giơ ngón trỏ và ngón giữa | Đổi màu cây |
+| Sprinkle snow: tay ở trên, lòng bàn tay úp, đưa qua lại | Tuyết rơi dưới tay |
+| Wrist shake: khum tay, ngón hướng lên, lắc cổ tay | Cây quay nhanh hơn |
 
-## Chạy thử
+## Phím tắt
+
+- R: chơi lại. D: bảng debug. L: ghi 3 giây tọa độ tay ra file JSON.
+- 0-7: nhảy tới bước đó, chỉ khi bật debug hoặc khi camera không dùng được (bị chặn, không có camera, không tải được model).
+
+## Yêu cầu
+
+- Webcam. Chrome, Edge, Firefox hoặc Safari bản mới. Máy có GPU chạy mượt hơn; máy yếu thì cảnh tự giảm độ mịn một lần lúc mở trang.
+- Camera chỉ chạy trên HTTPS (hoặc `localhost`). Mở bằng `http://` qua mạng thì app báo lỗi và chuyển sang điều khiển bằng phím.
+
+## Chạy
 
 ```bash
 npm install
+npm run fetch-model   # tải model nhận diện tay (7,5 MB) vào public/models, chỉ cần một lần
 npm run dev
 ```
 
-Mở địa chỉ Vite in ra (thường là `http://localhost:5173`), bấm Bắt đầu rồi cho phép dùng camera. Camera và âm thanh chỉ bật sau khi bấm Bắt đầu.
+Mở địa chỉ Vite in ra (thường là `http://localhost:5173`), bấm Start rồi cho phép camera. Không có file model thì app tải model từ `storage.googleapis.com`.
 
-Kiểm tra kiểu và đóng gói: `npm run build`. Chạy test: `npm test`.
+`npm run dev` và `npm run build` tự chép WASM của MediaPipe từ `node_modules` vào `public/wasm`.
 
-## Giao diện
+Kiểm tra: `npm test`, `npm run build`. Đo khung hình: `npm run bench:frames` (Chromium headless, chỉ để so sánh giữa các bản).
 
-- Tab bên trái (nút ở mép để thu gọn): bước vừa xong, cử chỉ cần làm tiếp theo, nút Âm thanh, Danh sách cử chỉ, Đổi màu cây (dùng được từ bước 2), nút Bật/Tắt camera và dòng trạng thái.
-- Nút Chơi lại ở góc trên bên phải. Camera lật gương ở góc dưới bên phải.
-- Phím tắt: D bật bảng debug, R chơi lại, 0-7 nhảy bước (chỉ khi bật debug), L ghi 3 giây tọa độ tay ra file JSON.
+## Deploy
+
+Build ra `dist/`, là trang tĩnh. Chọn một cách:
+
+- Vercel: import repo, `vercel.json` đã có lệnh build và thư mục `dist`.
+- Netlify: import repo, `netlify.toml` đã có sẵn.
+- GitHub Pages: vào Settings > Pages, chọn Source là GitHub Actions, rồi chạy tay workflow "Deploy to GitHub Pages" (`.github/workflows/deploy-pages.yml`) ở tab Actions. Workflow tự đặt đường dẫn gốc là `/<tên repo>/`.
+
+Deploy vào thư mục con ở chỗ khác: `BASE_PATH=/thu-muc/ npm run build`.
 
 ## Công nghệ
 
-Vite, TypeScript, HTML5 Canvas 2D, MediaPipe Hand Landmarker, Web Audio API.
+Vite, TypeScript, Canvas 2D, MediaPipe Hand Landmarker, Web Audio API.
 
 ## Tác giả
 

@@ -2,10 +2,14 @@ import { FilesetResolver, HandLandmarker, NormalizedLandmark } from '@mediapipe/
 
 export type HandTrackerState = 'idle' | 'loading' | 'running' | 'error';
 
+/** Why the camera could not be used (only with state 'error'). */
+export type HandTrackerError = 'insecure' | 'unsupported' | 'denied' | 'no-camera' | 'busy' | 'model' | 'other';
+
 export interface HandTrackerStatus {
   state: HandTrackerState;
   message: string;
   handCount: number;
+  error?: HandTrackerError;
 }
 
 export interface HandTrackerOptions {
@@ -15,8 +19,29 @@ export interface HandTrackerOptions {
   onStatusChange: (status: HandTrackerStatus) => void;
 }
 
-const MODEL_URL =
+const BASE = import.meta.env.BASE_URL;
+/** The wasm runtime is copied into public/wasm by scripts/copy-wasm.mjs. */
+const WASM_PATH = `${BASE}wasm`;
+/** The model, if scripts/fetch-model.mjs put it in public/models; otherwise the original URL. */
+const LOCAL_MODEL = `${BASE}models/hand_landmarker.task`;
+const REMOTE_MODEL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+/** Detections a second at most: the camera rarely gives more, and each one blocks the main thread. */
+const DETECT_PER_SECOND = 30;
+
+/** The local model when it is really there (a dev server answers a missing file with index.html). */
+async function modelPath(): Promise<string> {
+  try {
+    const res = await fetch(LOCAL_MODEL, { method: 'HEAD' });
+    const type = res.headers.get('content-type') ?? '';
+    if (res.ok && !type.includes('text/html')) return LOCAL_MODEL;
+  } catch {
+    // No local model: use the remote one.
+  }
+  return REMOTE_MODEL;
+}
+
+class ModelLoadError extends Error {}
 
 // 21 bone connections for 21 MediaPipe hand landmarks
 const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
@@ -58,6 +83,16 @@ export class HandTracker {
   private running = false;
   private lastVideoTime = -1;
   private lastHandCount = -1;
+  private lastDetect = -Infinity;
+  private readonly onVisibility = () => {
+    if (!this.running) return;
+    if (document.hidden) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    } else if (!this.rafId) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+  };
 
   constructor(options: HandTrackerOptions) {
     this.videoEl = options.videoEl;
@@ -69,6 +104,7 @@ export class HandTracker {
     this.ctx = ctx;
     this.onLandmarks = options.onLandmarks;
     this.onStatusChange = options.onStatusChange;
+    document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   public isRunning(): boolean {
@@ -79,7 +115,9 @@ export class HandTracker {
     if (this.running) return;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      this.emitStatus('error', 'This browser has no webcam support (getUserMedia).', 0);
+      // Browsers hide the camera API on plain http pages (other than localhost).
+      if (!window.isSecureContext) this.emitStatus('error', 'The camera needs HTTPS', 0, 'insecure');
+      else this.emitStatus('error', 'This browser has no webcam support (getUserMedia).', 0, 'unsupported');
       return;
     }
 
@@ -114,7 +152,8 @@ export class HandTracker {
     } catch (err) {
       this.cleanupStream();
       this.running = false;
-      this.emitStatus('error', this.formatError(err), 0);
+      const [message, kind] = this.formatError(err);
+      this.emitStatus('error', message, 0, kind);
     }
   }
 
@@ -133,6 +172,7 @@ export class HandTracker {
   }
 
   public destroy(): void {
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.stop();
     if (this.handLandmarker) {
       this.handLandmarker.close();
@@ -143,38 +183,41 @@ export class HandTracker {
   private async ensureLandmarker(): Promise<void> {
     if (this.handLandmarker) return;
 
-    const vision = await FilesetResolver.forVisionTasks('/wasm');
     try {
-      this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 2,
-      });
-    } catch {
-      // Fallback to CPU delegate if GPU delegate is unavailable
-      this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-          delegate: 'CPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 2,
-      });
+      const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
+      const model = await modelPath();
+      try {
+        this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: model, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numHands: 2,
+        });
+      } catch {
+        // Fallback to CPU delegate if GPU delegate is unavailable
+        this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: model, delegate: 'CPU' },
+          runningMode: 'VIDEO',
+          numHands: 2,
+        });
+      }
+    } catch (err) {
+      throw new ModelLoadError(err instanceof Error ? err.message : String(err));
     }
   }
 
   private loop = (): void => {
     if (!this.running || !this.handLandmarker) return;
 
+    const now = performance.now();
     if (
       this.videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-      this.videoEl.currentTime !== this.lastVideoTime
+      this.videoEl.currentTime !== this.lastVideoTime &&
+      // Small slack so a 30 fps camera is not skipped every other frame by timer jitter.
+      now - this.lastDetect >= 1000 / DETECT_PER_SECOND - 4
     ) {
       this.lastVideoTime = this.videoEl.currentTime;
-      const result = this.handLandmarker.detectForVideo(this.videoEl, performance.now());
+      this.lastDetect = now;
+      const result = this.handLandmarker.detectForVideo(this.videoEl, now);
       const hands = result.landmarks ?? [];
 
       this.drawOverlay(hands);
@@ -247,25 +290,24 @@ export class HandTracker {
     this.videoEl.srcObject = null;
   }
 
-  private emitStatus(state: HandTrackerState, message: string, handCount: number): void {
-    this.onStatusChange({ state, message, handCount });
+  private emitStatus(state: HandTrackerState, message: string, handCount: number, error?: HandTrackerError): void {
+    this.onStatusChange({ state, message, handCount, error });
   }
 
-  private formatError(err: unknown): string {
+  private formatError(err: unknown): [string, HandTrackerError] {
+    if (err instanceof ModelLoadError) return ['Could not load the hand model', 'model'];
     if (err instanceof DOMException) {
-      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        return 'Camera permission denied';
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError' || err.name === 'SecurityError') {
+        return ['Camera permission denied', 'denied'];
       }
-      if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-        return 'No camera found';
+      if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError' || err.name === 'OverconstrainedError') {
+        return ['No camera found', 'no-camera'];
       }
       if (err.name === 'NotReadableError') {
-        return 'The camera is in use by another app';
+        return ['The camera is in use by another app', 'busy'];
       }
     }
-    if (err instanceof Error) {
-      return `Error: ${err.message}`;
-    }
-    return 'Could not start the camera or the AI model';
+    if (err instanceof Error) return [`Error: ${err.message}`, 'other'];
+    return ['Could not start the camera or the AI model', 'other'];
   }
 }

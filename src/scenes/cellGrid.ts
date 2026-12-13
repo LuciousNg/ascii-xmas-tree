@@ -167,6 +167,14 @@ export class CellGrid {
     return true;
   }
 
+  /** True when plotAt(sx, sy, depth, ...) with a visible alpha would write: lets callers skip work. */
+  public accepts(sx: number, sy: number, depth: number): boolean {
+    const col = Math.floor(sx / this.cw);
+    const row = Math.floor(sy / this.ch);
+    if (col < 0 || row < 0 || col >= this.cols || row >= this.rows) return false;
+    return depth < this.depth[row * this.cols + col];
+  }
+
   /** plot() at a point in CSS px. */
   public plotAt(sx: number, sy: number, depth: number, char: number, color: number, alpha: number, glow: number, kind: number): boolean {
     return this.plot(Math.floor(sx / this.cw), Math.floor(sy / this.ch), depth, char, color, alpha, glow, kind);

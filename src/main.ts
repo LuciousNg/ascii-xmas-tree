@@ -7,7 +7,7 @@ import { AudioController } from './audio/audioController';
 import { DebugPanel } from './debugPanel';
 import { ControllerOutput, GestureController } from './gestureController';
 import { GestureRecorder, Recording } from './gestureRecorder';
-import { HandTracker, HandTrackerStatus } from './handTracker';
+import { HandTracker, HandTrackerError, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
 import { FINAL_STATE, LAST_SEQUENTIAL_STATE, StateId } from './types';
@@ -229,6 +229,29 @@ function downloadRecording(rec: Recording): void {
   URL.revokeObjectURL(url);
 }
 
+/** What the intro says when the camera cannot be used, by reason. */
+const CAMERA_ERROR_TEXT: Record<HandTrackerError, string> = {
+  insecure: 'The camera only works on a secure page. Open this site over HTTPS (or on localhost).',
+  unsupported: 'This browser cannot use a camera. Try a recent Chrome, Edge, Firefox or Safari.',
+  denied: 'Camera access was blocked. Allow the camera for this site (the camera icon in the address bar), then try again.',
+  'no-camera': 'No camera was found. Connect one, then try again.',
+  busy: 'The camera is in use by another app. Close that app, then try again.',
+  model: 'The hand model could not be loaded. Check the connection, then try again.',
+  other: 'The camera could not start.',
+};
+
+/** Shows a message on the intro in place of the Start button (and, if given, the actions). */
+function showIntroMessage(text: string, actions: boolean): void {
+  const intro = byId('intro');
+  byId('btn-start').hidden = true;
+  byId('intro-error-text').textContent = text;
+  byId('intro-error').hidden = false;
+  for (const el of document.querySelectorAll<HTMLElement>('.intro-error-keys, .intro-error-actions')) el.hidden = !actions;
+  intro.hidden = false;
+  intro.classList.remove('is-leaving');
+  document.body.classList.add('is-intro');
+}
+
 function bootstrap(): void {
   const canvas = byId<HTMLCanvasElement>('scene');
   const cameraWidget = byId('camera-widget');
@@ -256,7 +279,7 @@ function bootstrap(): void {
       debugPanel.toggle();
       syncTestHook();
     },
-    isDebugOn: () => debugPanel.isVisible(),
+    stepKeysOn: () => debugPanel.isVisible() || cameraUnusable,
     onDebugState: (id) => stateMachine.debugSetState(id),
     onRecord: () => {
       if (recorder.isRecording()) return;
@@ -295,6 +318,11 @@ function bootstrap(): void {
   }
 
   let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Off', handCount: 0 };
+  // Set by the last camera error, cleared once it runs: then keys 0-7 stand in for the gestures.
+  let cameraUnusable = false;
+  // True from Start (or Try again) until the camera runs or fails: a failure then goes back to
+  // the intro with the reason, instead of leaving an empty scene.
+  let introWaiting = false;
   let latestOutput: ControllerOutput | null = null;
 
   const statusCamera = byId('status-camera');
@@ -371,6 +399,12 @@ function bootstrap(): void {
     },
     onStatusChange: (status) => {
       latestStatus = status;
+      if (status.state === 'error') cameraUnusable = true;
+      if (status.state === 'running') cameraUnusable = false;
+      if (status.state === 'running' || status.state === 'error') {
+        if (introWaiting && status.state === 'error') showCameraError(status.error ?? 'other');
+        introWaiting = false;
+      }
       const isRunning = status.state === 'running';
       const isLoading = status.state === 'loading';
 
@@ -408,23 +442,45 @@ function bootstrap(): void {
   // Camera and AudioContext start only from this click (browser autoplay policy).
   const intro = byId('intro');
   const startBtn = byId<HTMLButtonElement>('btn-start');
+  const retryBtn = byId<HTMLButtonElement>('btn-retry');
+  let introHideTimer = 0;
+  const hideIntro = () => {
+    intro.classList.add('is-leaving');
+    document.body.classList.remove('is-intro');
+    introHideTimer = window.setTimeout(() => {
+      intro.hidden = true;
+    }, 200);
+  };
+  const startCamera = () => {
+    introWaiting = true;
+    hideIntro();
+    void handTracker.start();
+  };
+  function showCameraError(kind: HandTrackerError): void {
+    window.clearTimeout(introHideTimer);
+    showIntroMessage(CAMERA_ERROR_TEXT[kind], true);
+    // Trying again cannot help when the page or the browser itself rules the camera out.
+    retryBtn.hidden = kind === 'insecure' || kind === 'unsupported';
+    (retryBtn.hidden ? byId('btn-keyboard') : retryBtn).focus();
+  }
   startBtn.addEventListener(
     'click',
     () => {
       void audioController.start().then(() => panel.setSound(audioController.isPlaying()));
-      void handTracker.start();
-      intro.classList.add('is-leaving');
-      document.body.classList.remove('is-intro');
-      window.setTimeout(() => {
-        intro.hidden = true;
-      }, 200);
+      startCamera();
     },
     { once: true }
   );
+  retryBtn.addEventListener('click', startCamera);
+  byId('btn-keyboard').addEventListener('click', hideIntro);
 
   let lastTime = performance.now();
   let fps = 60;
   let rafId = 0;
+  // The hand is read about 30 times a second: the sprinkle follows it eased (40 ms time
+  // constant), so the stream moves smoothly between readings instead of in steps.
+  let sprinkleShown: number | null = null;
+  const SPRINKLE_EASE_S = 0.04;
 
   const tick = (now: number) => {
     const dtMs = Math.max(0.001, now - lastTime);
@@ -434,7 +490,10 @@ function bootstrap(): void {
 
     stateMachine.update(dt);
     updateHoldMeter(dt, now);
-    renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), stateMachine.getSprinkleX());
+    const sprinkleTarget = stateMachine.getSprinkleX();
+    if (sprinkleTarget === null || sprinkleShown === null) sprinkleShown = sprinkleTarget;
+    else sprinkleShown += (sprinkleTarget - sprinkleShown) * (1 - Math.exp(-dt / SPRINKLE_EASE_S));
+    renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), sprinkleShown);
 
     const sceneStats = renderer.getStats();
     audioController.update(stateMachine.getState(), stateMachine.getProgress(), dt, sceneStats.sprinkleCount, sceneStats.sparkCount);
@@ -463,6 +522,15 @@ function bootstrap(): void {
 
   rafId = requestAnimationFrame(tick);
 
+  // A hidden tab draws nothing (the hand tracker and the sound pause themselves too); on return
+  // the clock restarts, so the scene does not jump by the time spent away.
+  document.addEventListener('visibilitychange', () => {
+    cancelAnimationFrame(rafId);
+    if (document.hidden) return;
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(tick);
+  });
+
   window.addEventListener('beforeunload', () => {
     cancelAnimationFrame(rafId);
     audioController.destroy();
@@ -472,4 +540,10 @@ function bootstrap(): void {
   });
 }
 
-bootstrap();
+try {
+  bootstrap();
+} catch (err) {
+  // Never a blank page: say what failed on the intro.
+  console.error(err);
+  showIntroMessage(`This page could not start: ${err instanceof Error ? err.message : String(err)}`, false);
+}

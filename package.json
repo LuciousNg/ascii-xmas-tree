@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-wasm.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-wasm.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -12,7 +14,9 @@
     "check-scenes": "node scripts/check-scenes.mjs",
     "check-audio": "node scripts/check-audio.mjs",
     "bench": "node scripts/bench-glyphs.mjs",
-    "bench:layers": "node scripts/bench-glyphs.mjs layers"
+    "bench:layers": "node scripts/bench-glyphs.mjs layers",
+    "bench:frames": "node scripts/bench-frames.mjs",
+    "fetch-model": "node scripts/fetch-model.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.0",

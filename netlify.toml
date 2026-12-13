@@ -1,0 +1,8 @@
+# Netlify: same build as Vercel. If the model download fails the site still works: the app then
+# loads the model from storage.googleapis.com.
+[build]
+  command = "(npm run fetch-model || true) && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"

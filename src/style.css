@@ -760,6 +760,32 @@ body.is-intro .camera-widget {
   white-space: nowrap;
 }
 
+.intro-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: min(36rem, 100%);
+  margin-top: var(--space-sm);
+}
+
+.intro .intro-error-text {
+  color: var(--color-ink);
+  white-space: normal;
+}
+
+.intro .intro-error-keys {
+  white-space: normal;
+}
+
+.intro-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
 .btn-start {
   min-height: 52px;
   margin-top: var(--space-sm);

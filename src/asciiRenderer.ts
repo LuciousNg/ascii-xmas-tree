@@ -86,6 +86,8 @@ import { COLOR_THEMES, ColorThemeId, SceneProgress } from './types';
 const GLYPH_SCALE = 1.2;
 /** Depth of the sky: behind everything. */
 const SKY_DEPTH = 1e6;
+/** groundDrawn value of a cell whose glyph was skipped while covered: drawn again once it shows. */
+const GROUND_STALE = -2;
 
 // Automatic quality, decided once while the page opens (behind the intro), never during the show:
 // the full tree is drawn unseen for a few frames and timed; if that is slow, cells are made bigger
@@ -315,6 +317,10 @@ export class AsciiRenderer {
   private groundShade = new Float32Array(0);
   /** Sprite drawn in each grid cell of the ground canvas (-1 none), to redraw only changes. */
   private groundDrawn = new Int32Array(0);
+  /** Ground cells whose glyph changed this frame, and the new glyph; drawn by flushGround(). */
+  private groundPending = new Int32Array(0);
+  private groundPendingId = new Int32Array(0);
+  private groundPendingN = 0;
   /** The ground field sampled once over a world grid in the tree's frame; looked up as it turns. */
   private readonly groundTexV: Float32Array;
   private readonly groundTexTuft: Int8Array;
@@ -609,6 +615,7 @@ export class AsciiRenderer {
     l.globalCompositeOperation = 'source-over';
     l.globalAlpha = 1;
     l.clearRect(0, 0, this.layer.width, this.layer.height);
+    this.flushGround();
     if (this.groundShown > 0.01) {
       l.globalAlpha = this.groundShown;
       l.drawImage(this.groundLayer, 0, 0);
@@ -877,6 +884,8 @@ export class AsciiRenderer {
       this.groundRing = Int16Array.from(ringsOf);
       this.groundAngle = Float32Array.from(angles);
       this.groundShade = Float32Array.from(shades);
+      this.groundPending = new Int32Array(cells.length);
+      this.groundPendingId = new Int32Array(cells.length);
       this.groundValid = true;
       this.groundKey = '';
     }
@@ -903,12 +912,8 @@ export class AsciiRenderer {
     const gpx = this.px;
     const levelIds = GROUND_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(GROUND_COLORS[i]), gpx, 0));
     const tuftIds = TUFT_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(TUFT_COLORS[i % TUFT_COLORS.length]), gpx, 0));
-    // Only now: new sprites are not in an older snapshot of the atlas.
-    const img = a.source();
     const depthOut = grid.groundDepth;
     const drawn = this.groundDrawn;
-    const dcw = cw * this.dpr;
-    const dch = ch * this.dpr;
     // World angle = the tree's own angle + rotY (see Camera.project), so look up angle - rotY.
     const turn = (cam.rotY / (Math.PI * 2)) * GROUND_TEX_ANGLES;
     const n = this.groundCells.length;
@@ -929,6 +934,42 @@ export class AsciiRenderer {
       if (id === drawn[i]) continue;
       drawn[i] = id;
       depthOut[i] = id >= 0 ? this.groundDepthAll[k] : Infinity;
+      this.groundPending[this.groundPendingN] = i;
+      this.groundPendingId[this.groundPendingN++] = id;
+    }
+  }
+
+  /**
+   * Brings the ground layer up to date once the grid knows what stands in front. A ground cell
+   * under a glyph is left empty (a glyph is bigger than its cell, so the ground must not show
+   * between glyphs), and marked stale: it is drawn again on the first frame it shows. Only cells
+   * that changed or were just covered cost a draw, instead of clearing every covered cell and
+   * redrawing every changed one each frame.
+   */
+  private flushGround(): void {
+    const g = this.gctx;
+    const a = this.atlas;
+    const { cols, cw, ch, overGround, used } = this.grid;
+    const dcw = cw * this.dpr;
+    const dch = ch * this.dpr;
+    const drawn = this.groundDrawn;
+    if (this.groundShown > 0.01) {
+      for (let k = 0; k < this.grid.n; k++) {
+        const i = used[k];
+        if (!overGround[i] || drawn[i] === GROUND_STALE) continue;
+        drawn[i] = GROUND_STALE;
+        const col = i % cols;
+        g.clearRect(col * dcw, ((i - col) / cols) * dch, dcw + 1, dch + 1);
+      }
+    }
+    const n = this.groundPendingN;
+    this.groundPendingN = 0;
+    if (n === 0) return;
+    const img = a.source();
+    for (let k = 0; k < n; k++) {
+      const i = this.groundPending[k];
+      if (overGround[i]) continue;
+      const id = this.groundPendingId[k];
       const col = i % cols;
       const row = (i - col) / cols;
       const x0 = col * dcw;
@@ -1710,7 +1751,7 @@ export class AsciiRenderer {
     const grid = this.grid;
     const ctx = this.lctx;
     const a = this.atlas;
-    const { cols, used, char, color, alpha, glow, kind, overGround } = grid;
+    const { cols, used, char, color, alpha, glow, kind } = grid;
     const px = this.px;
     // Sprites first: any sprite made this frame is missing from an older snapshot of the atlas.
     if (this.spriteIds.length < grid.n) this.spriteIds = new Int32Array(used.length);
@@ -1728,14 +1769,7 @@ export class AsciiRenderer {
     const dch = grid.ch * this.dpr;
     let current = 1;
     ctx.globalAlpha = 1;
-    // Clear the ground under covered cells first: a glyph is bigger than its cell, so clearing
-    // between glyphs would cut pieces out of neighbors already drawn (dark specks).
-    for (let k = 0; k < grid.n; k++) {
-      const i = used[k];
-      if (!overGround[i] || ids[k] < 0) continue;
-      const col = i % cols;
-      ctx.clearRect(col * dcw, ((i - col) / cols) * dch, dcw + 1, dch + 1);
-    }
+    // The ground under covered cells is already empty in the ground layer (see flushGround).
     for (let k = 0; k < grid.n; k++) {
       const id = ids[k];
       if (id < 0) continue;

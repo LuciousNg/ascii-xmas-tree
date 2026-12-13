@@ -106,6 +106,14 @@
       <h1 data-wrap>ASCII Christmas Tree</h1>
       <p data-wrap>Build the tree with your hands. The video stays on your device.</p>
       <button type="button" class="btn btn-primary btn-start" id="btn-start">Start</button>
+      <div class="intro-error" id="intro-error" role="alert" hidden>
+        <p class="intro-error-text" id="intro-error-text"></p>
+        <p class="intro-error-keys">Without the camera, the keyboard builds the tree: keys 0 to 7 go to each step, R starts over.</p>
+        <div class="intro-error-actions">
+          <button type="button" class="btn btn-primary" id="btn-retry">Try again</button>
+          <button type="button" class="btn" id="btn-keyboard">Continue with keyboard</button>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

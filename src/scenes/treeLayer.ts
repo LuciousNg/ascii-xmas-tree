@@ -86,6 +86,27 @@ export function edgeFactor(tier: TreeTier, angle: number): number {
   return 1 + 0.05 * Math.sin(5 * angle + a) + 0.035 * Math.sin(9 * angle + b) + 0.025 * Math.sin(14 * angle + c);
 }
 
+const EDGE_BINS = 2048;
+const edgeTables = new WeakMap<TreeTier, Float32Array>();
+
+/**
+ * edgeFactor from a table (built once per tier), interpolated: the same values to within 1e-5,
+ * without three sines per sample. The edge repeats every turn, so the table wraps exactly.
+ */
+function edgeLookup(tier: TreeTier, angle: number): number {
+  let t = edgeTables.get(tier);
+  if (!t) {
+    t = new Float32Array(EDGE_BINS + 1);
+    for (let i = 0; i <= EDGE_BINS; i++) t[i] = edgeFactor(tier, (i / EDGE_BINS) * Math.PI * 2);
+    edgeTables.set(tier, t);
+  }
+  let x = (angle / (Math.PI * 2)) * EDGE_BINS;
+  x -= Math.floor(x / EDGE_BINS) * EDGE_BINS;
+  const i = Math.floor(x);
+  const f = x - i;
+  return t[i] + (t[i + 1] - t[i]) * f;
+}
+
 function branchLength(tier: TreeTier, u: number): number {
   // A gentle skirt, its lowest rim rounded under instead of ending on a sharp corner.
   const round = u < 0.14 ? 1 - 0.12 * Math.pow(1 - u / 0.14, 2) : 1;
@@ -241,6 +262,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         const c = Math.cos(phi);
         const s = Math.sin(phi);
         if (!cam.projectView(c * TRUNK_RADIUS, y, s * TRUNK_RADIUS)) continue;
+        if (!grid.accepts(cam.sx, cam.sy, cam.depth)) continue;
         const d = c * lx + s * lz;
         const b = Math.max(0, Math.min(0.999, 0.2 + 0.75 * d + 0.2 * (hash01(j, i, 77) - 0.5)));
         const color = pal.trunk[Math.floor(b * pal.trunk.length)];
@@ -302,10 +324,12 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       for (let j = 0; j <= nA; j++) {
         const phi = -0.15 + (j / nA) * span;
         const theta = phi - rot;
-        const re = r * edgeFactor(tier, theta);
+        const re = r * edgeLookup(tier, theta);
         const c = Math.cos(phi);
         const s = Math.sin(phi);
         if (!cam.projectView(ox + c * re, y, oz + s * re)) continue;
+        // Hidden by something nearer (a lower tier's front, a gift): skip the shading entirely.
+        if (!grid.accepts(cam.sx, cam.sy, cam.depth)) continue;
         const d = nr * c * lx + ny * ly + nr * s * lz;
         // Needle texture fixed to the tree, so it turns with it.
         const ta = Math.floor((((theta % 6.2832) + 6.2832) % 6.2832) * (8 + 26 * (r / MAX_RADIUS)));

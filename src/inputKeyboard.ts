@@ -3,8 +3,8 @@ import { StateId } from './types';
 export interface KeyboardHandlers {
   onReset: () => void;
   onToggleDebug: () => void;
-  /** Keys 0-7 only act while the debug panel is on. */
-  isDebugOn: () => boolean;
+  /** Keys 0-7 only act when this is true (debug panel on, or the camera cannot be used). */
+  stepKeysOn: () => boolean;
   onDebugState: (id: StateId) => void;
   /** Key L: record 3 s of landmarks to a JSON file. */
   onRecord: () => void;
@@ -25,7 +25,7 @@ export class KeyboardController {
         handlers.onReset();
       } else if (key === 'l') {
         handlers.onRecord();
-      } else if (/^[0-7]$/.test(key) && handlers.isDebugOn()) {
+      } else if (/^[0-7]$/.test(key) && handlers.stepKeysOn()) {
         handlers.onDebugState(Number(key) as StateId);
       }
     };

@@ -31,14 +31,14 @@ class Harness {
   themeChanges = 0;
   last!: ControllerOutput;
 
-  constructor(start: StateId = 0) {
+  constructor(start: StateId = 0, private readonly dt = DT) {
     if (start > 0) this.sm.debugSetState(start);
   }
 
   run(frame: Frame, durationMs: number): this {
     const end = this.t + durationMs;
     const t0 = this.t;
-    for (; this.t < end; this.t += DT) {
+    for (; this.t < end; this.t += this.dt) {
       const out = this.ctrl.update(frame(this.t - t0), this.t, {
         state: this.sm.getState(),
         locked: this.sm.isLocked(this.t),
@@ -85,6 +85,30 @@ describe('step 1: one open hand', () => {
 
     const longGap: Frame = (t) => (t >= 200 && t < 500 ? [] : [openHand()]);
     expect(new Harness().run(longGap, 900).sm.getState()).toBe(0);
+  });
+});
+
+describe('detection rate', () => {
+  // The camera is read at most 30 times a second (handTracker.ts): a step must not come more
+  // than 50 ms later than with 60 readings a second.
+  const firstStep = (hz: number, start: StateId, frame: Frame) => {
+    const h = new Harness(start, 1000 / hz).run(frame, 3000);
+    expect(h.stepTimes.length).toBeGreaterThan(0);
+    return h.stepTimes[0].t;
+  };
+
+  it('a held pose confirms at most 50 ms later at 30 Hz than at 60 Hz', () => {
+    const at30 = firstStep(30, 0, still(openHand()));
+    const at60 = firstStep(60, 0, still(openHand()));
+    expect(at30 - at60).toBeLessThanOrEqual(50);
+  });
+
+  it('a drawn circle confirms at most 50 ms later at 30 Hz than at 60 Hz', () => {
+    const ptr = circlingPointer(1200);
+    const frame: Frame = (t) => [openHand({ x: 0.25 }), ptr(t)];
+    const at30 = firstStep(30, 1, frame);
+    const at60 = firstStep(60, 1, frame);
+    expect(at30 - at60).toBeLessThanOrEqual(50);
   });
 });
 

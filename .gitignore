@@ -48,3 +48,9 @@ shots/
 
 # Hallmark local cache
 .hallmark/
+
+# MediaPipe wasm, copied from node_modules by scripts/copy-wasm.mjs (npm run dev/build)
+public/wasm/
+
+# Hand model (7.5 MB), downloaded by npm run fetch-model; remove this line to keep it in git
+public/models/
