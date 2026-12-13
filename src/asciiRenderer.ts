@@ -214,6 +214,18 @@ export class AsciiRenderer {
 
   private readonly palettes = new Map<ColorThemeId, TreePalette>();
   private spriteIds = new Int32Array(0);
+  /**
+   * Thin glyphs laid on top of the cells instead of in them (the light string's wire, small
+   * gold sparkles): a thin glyph that took a cell would hide the foliage glyph there and leave
+   * a dark outline around it. Per glyph: cell, char, color, alpha, glow, and whether it stays
+   * on top of everything (else a bulb, bauble or star in the cell covers it).
+   */
+  private overCells: number[] = [];
+  private overChars: number[] = [];
+  private overColors: number[] = [];
+  private overAlphas: number[] = [];
+  private overGlows: number[] = [];
+  private overTop: boolean[] = [];
   private elapsed = 0;
   private readonly handleResize: () => void;
 
@@ -357,6 +369,7 @@ export class AsciiRenderer {
       rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: progress.growth, presence: progress.tree });
     }
     this.plotOrnaments(progress);
+    for (const list of [this.overCells, this.overChars, this.overColors, this.overAlphas, this.overGlows, this.overTop]) list.length = 0;
     this.plotDecorations(progress);
     this.plotSweep(progress);
     this.plotLights(progress);
@@ -849,6 +862,21 @@ export class AsciiRenderer {
 
   /** The light string: colored bulbs winding down from the star, hidden where it passes behind. */
   /** Decorations appear one by one as the head of the string of lights winds past them. */
+  /** Lays a thin glyph over a cell, unless something nearer is there; see overCells. */
+  private overlay(col: number, row: number, depth: number, char: number, color: number, alpha: number, glow: number, top = false): boolean {
+    const grid = this.grid;
+    if (col < 0 || row < 0 || col >= grid.cols || row >= grid.rows || alpha <= 0.01) return false;
+    const i = row * grid.cols + col;
+    if (!top && depth >= grid.depth[i]) return false;
+    this.overCells.push(i);
+    this.overChars.push(char);
+    this.overColors.push(color);
+    this.overAlphas.push(Math.min(1, alpha));
+    this.overGlows.push(glow);
+    this.overTop.push(top);
+    return true;
+  }
+
   private plotDecorations(progress: Readonly<SceneProgress>): void {
     const shown = progress.lights;
     if (shown <= 0.002 || progress.tree < 0.01) return;
@@ -870,20 +898,20 @@ export class AsciiRenderer {
       const dark = a.colorId(darkHex);
       const lit = a.colorId(litHex);
       if (kind === DECORATION_COLORS.length - 1) {
-        // A small star: a bright '*' with short twinkling arms.
+        // A small star: a bright '*' with short twinkling arms, laid over the foliage.
         const tw = 0.75 + 0.25 * Math.sin(this.elapsed * 3 + i * 1.3);
-        if (!grid.plot(col, row, depth, a.charId('*'), lit, alpha * tw, 1, KIND_OTHER)) continue;
-        grid.plot(col - 1, row, depth, a.charId('-'), dark, alpha * tw * 0.8, 0, KIND_OTHER);
-        grid.plot(col + 1, row, depth, a.charId('-'), dark, alpha * tw * 0.8, 0, KIND_OTHER);
-        grid.plot(col, row - 1, depth, a.charId('|'), dark, alpha * tw * 0.7, 0, KIND_OTHER);
-        grid.plot(col, row + 1, depth, a.charId('|'), dark, alpha * tw * 0.7, 0, KIND_OTHER);
+        if (!this.overlay(col, row, depth, a.charId('*'), lit, alpha * tw, 1)) continue;
+        this.overlay(col - 1, row, depth, a.charId('-'), dark, alpha * tw * 0.8, 0);
+        this.overlay(col + 1, row, depth, a.charId('-'), dark, alpha * tw * 0.8, 0);
+        this.overlay(col, row - 1, depth, a.charId('|'), dark, alpha * tw * 0.7, 0);
+        this.overlay(col, row + 1, depth, a.charId('|'), dark, alpha * tw * 0.7, 0);
         continue;
       }
       // A ball 3 cells wide and 2 high, lit on its upper left, with a cap on top.
       if (!grid.plot(col, row, depth, ball, lit, alpha, 1, KIND_OTHER)) continue;
       grid.plot(col + 1, row, depth, ball, lit, alpha, 0, KIND_OTHER);
       grid.plot(col + 2, row, depth, ball, dark, alpha, 0, KIND_OTHER);
-      grid.plot(col + 1, row - 1, depth, a.charId('^'), lit, alpha * 0.8, 0, KIND_OTHER);
+      this.overlay(col + 1, row - 1, depth, a.charId('^'), lit, alpha * 0.8, 0);
       if (pop > 0.6) {
         for (let dc = 0; dc < 3; dc++) grid.plot(col + dc, row + 1, depth, ball, dark, alpha * (dc === 2 ? 0.8 : 1), 0, KIND_OTHER);
       }
@@ -900,19 +928,27 @@ export class AsciiRenderer {
     const bulb = a.charId('@');
     const wireChar = a.charId('=');
     const sparkle = a.charId('*');
+    const sparkleColor = a.colorId('#FFF6DC');
     const n = Math.ceil(((LIGHT_TURNS * 2 * Math.PI * 0.55 * TREE_MAX_RADIUS * cam.unitPx) / grid.cw) * 1.3);
     if (this.lightPoints.length !== n + 1) {
       this.lightPoints = Array.from({ length: n + 1 }, (_, k) => lightStringPoint(this.shape, k / n));
     }
     const last = Math.floor(shown * n);
     const bulbs = Math.floor(LIGHT_TURNS * BULBS_PER_TURN);
-    // The wire: one row of '=', each stretch in the color of the bulb it leads from.
+    // The wire: one row of '=' laid over the foliage, each stretch in the color of the bulb it
+    // leads from; hidden where the tree is in front of it.
+    let prev = -1;
     for (let k = 0; k <= last; k++) {
       const p = this.lightPoints[k];
       if (!cam.project(p.x, p.y, p.z, true)) continue;
+      const col = Math.floor(cam.sx / grid.cw);
+      const row = Math.floor(cam.sy / grid.ch);
+      if (col < 0 || row < 0 || col >= grid.cols || row >= grid.rows) continue;
+      const i = row * grid.cols + col;
+      if (i === prev) continue;
+      prev = i;
       const seg = Math.floor((k / n) * bulbs - 0.5);
-      const color = colors[(((seg % colors.length) + colors.length) % colors.length)];
-      grid.plotAt(cam.sx, cam.sy, cam.depth - 3, wireChar, color, 0.95, 0, KIND_OTHER);
+      this.overlay(col, row, cam.depth - 3, wireChar, colors[(((seg % colors.length) + colors.length) % colors.length)], 1, 0);
     }
     // Bulbs: one bright '@' each with a soft glow, evenly spaced on the wire; a twinkle is a '*'.
     const shownBulbs = Math.floor(shown * bulbs + 0.5);
@@ -925,7 +961,9 @@ export class AsciiRenderer {
       const color = colors[b % colors.length];
       const c0 = Math.floor(cam.sx / grid.cw);
       const r0 = Math.floor(cam.sy / grid.ch);
-      grid.plot(c0, r0, cam.depth - 5, twinkle ? sparkle : bulb, color, 1, 1, KIND_OTHER);
+      grid.plot(c0, r0, cam.depth - 5, bulb, color, 1, 1, KIND_OTHER);
+      // A twinkle: a small warm-white '*' over the bulb.
+      if (twinkle) this.overlay(c0, r0, cam.depth - 6, sparkle, sparkleColor, 1, 1, true);
     }
     // The head of the string, while it is still winding down: a small sparkle.
     if (shown < 1) {
@@ -935,7 +973,7 @@ export class AsciiRenderer {
       const r0 = Math.floor(cam.sy / grid.ch);
       const hot = a.colorId('#F2E3B0');
       const put = (dc: number, dr: number, c: string, alpha: number, glow: number) =>
-        grid.plot(c0 + dc, r0 + dr, 0, a.charId(c), hot, alpha, glow, KIND_OTHER);
+        this.overlay(c0 + dc, r0 + dr, 0, a.charId(c), hot, alpha, glow, true);
       put(0, 0, '*', 0.95, 1);
       for (const d of [1, 2, 3]) {
         put(d, 0, d === 3 ? '.' : '-', 1 - d * 0.25, 1);
@@ -1004,6 +1042,8 @@ export class AsciiRenderer {
       if (kind[i] === KIND_TREE) tree++;
       ids[k] = a.sprite(char[i], color[i], px, glow[i]);
     }
+    const over = this.overCells;
+    const overIds = over.map((_, k) => a.sprite(this.overChars[k], this.overColors[k], px, this.overGlows[k]));
     const img = a.source();
     const dcw = grid.cw * this.dpr;
     const dch = grid.ch * this.dpr;
@@ -1028,6 +1068,19 @@ export class AsciiRenderer {
         ctx.globalAlpha = al;
         current = al;
       }
+      const w = a.sw[id];
+      const h = a.sh[id];
+      ctx.drawImage(img, a.sx[id], a.sy[id], w, h, (col + 0.5) * dcw - w / 2, (row + 0.5) * dch - h / 2, w, h);
+    }
+    // Thin glyphs over the foliage; a bulb, bauble or star in the cell stays in front of them.
+    for (let k = 0; k < over.length; k++) {
+      const i = over[k];
+      if (!this.overTop[k] && kind[i] === KIND_OTHER) continue;
+      const id = overIds[k];
+      if (id < 0) continue;
+      ctx.globalAlpha = this.overAlphas[k];
+      const col = i % cols;
+      const row = (i - col) / cols;
       const w = a.sw[id];
       const h = a.sh[id];
       ctx.drawImage(img, a.sx[id], a.sy[id], w, h, (col + 0.5) * dcw - w / 2, (row + 0.5) * dch - h / 2, w, h);
