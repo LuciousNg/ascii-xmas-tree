@@ -45,3 +45,6 @@ CLAUDE.md
 
 # UI check screenshots (scripts/check-ui.mjs)
 shots/
+
+# Hallmark local cache
+.hallmark/
