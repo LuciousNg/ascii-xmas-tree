@@ -443,13 +443,13 @@ function bootstrap(): void {
   const intro = byId('intro');
   const startBtn = byId<HTMLButtonElement>('btn-start');
   const retryBtn = byId<HTMLButtonElement>('btn-retry');
-  let introHideTimer = 0;
+  // Hidden only once the fade has finished; a camera error before then brings it back.
+  intro.addEventListener('transitionend', (e) => {
+    if (e.target === intro && e.propertyName === 'opacity' && intro.classList.contains('is-leaving')) intro.hidden = true;
+  });
   const hideIntro = () => {
     intro.classList.add('is-leaving');
     document.body.classList.remove('is-intro');
-    introHideTimer = window.setTimeout(() => {
-      intro.hidden = true;
-    }, 200);
   };
   const startCamera = () => {
     introWaiting = true;
@@ -457,7 +457,6 @@ function bootstrap(): void {
     void handTracker.start();
   };
   function showCameraError(kind: HandTrackerError): void {
-    window.clearTimeout(introHideTimer);
     showIntroMessage(CAMERA_ERROR_TEXT[kind], true);
     // Trying again cannot help when the page or the browser itself rules the camera out.
     retryBtn.hidden = kind === 'insecure' || kind === 'unsupported';

@@ -87,12 +87,14 @@ body {
   transition: color var(--dur-short) var(--ease-out);
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--well-raised);
-}
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    background: var(--well-raised);
+  }
 
-.btn:hover:not(:disabled) .icon-slot {
-  color: var(--color-ink);
+  .btn:hover:not(:disabled) .icon-slot {
+    color: var(--color-ink);
+  }
 }
 
 .btn:active:not(:disabled) {
@@ -123,9 +125,11 @@ body {
   color: var(--color-accent-ink);
 }
 
-.btn.is-on:hover:not(:disabled),
-.btn[aria-pressed='true']:hover:not(:disabled) {
-  background: var(--color-focus);
+@media (hover: hover) and (pointer: fine) {
+  .btn.is-on:hover:not(:disabled),
+  .btn[aria-pressed='true']:hover:not(:disabled) {
+    background: var(--color-focus);
+  }
 }
 
 .btn-primary {
@@ -137,8 +141,10 @@ body {
   font-size: var(--text-md);
 }
 
-.btn-primary:hover:not(:disabled) {
-  background: var(--color-focus);
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-focus);
+  }
 }
 
 .btn-icon {
@@ -155,9 +161,7 @@ body {
   left: var(--inset-left);
   z-index: var(--z-raised);
   width: var(--tab-w);
-  transition:
-    transform var(--dur-short) var(--ease-out),
-    opacity var(--dur-short) var(--ease-out);
+  transition: transform var(--dur-short) var(--ease-out);
 }
 
 .side-tab:not(.is-open) {
@@ -245,7 +249,7 @@ body {
   inset: 0;
   background: var(--well-raised);
   transform: translateX(calc(var(--reached, 0) * 100%));
-  transition: transform var(--dur-long) var(--ease-in-out);
+  transition: transform 250ms var(--ease-in-out);
 }
 
 /* The hold meter: a hairline that fills with gold while a gesture is held (main.ts eases it
@@ -405,7 +409,8 @@ body {
   cursor: pointer;
   transition:
     color var(--dur-short) var(--ease-out),
-    background-color var(--dur-short) var(--ease-out);
+    background-color var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
 }
 
 /* The visible notch is narrow; the hit area reaches a full target. */
@@ -415,13 +420,15 @@ body {
   inset: 0 -8px;
 }
 
-.tab-handle:hover {
-  background: var(--well-raised);
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .tab-handle:hover {
+    background: var(--well-raised);
+    color: var(--color-ink);
+  }
 }
 
-.tab-handle:active .icon-slot {
-  transform: scale(0.9);
+.tab-handle:active {
+  transform: scale(0.97);
 }
 
 .tab-handle:focus-visible {
@@ -450,8 +457,10 @@ body {
   box-shadow: none;
 }
 
-.replay-btn:hover:not(:disabled) {
-  background: var(--well-raised);
+@media (hover: hover) and (pointer: fine) {
+  .replay-btn:hover:not(:disabled) {
+    background: var(--well-raised);
+  }
 }
 
 /* ---------- Camera: the mirror, framed like a well ---------- */
@@ -565,9 +574,34 @@ body.is-intro .camera-widget {
   }
 }
 
+@keyframes modal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion keeps the fades and drops the movement. The intro, the modal and the side tab
+   carry .keep-motion so base.css does not zero their transitions. */
 @media (prefers-reduced-motion: reduce) {
   .modal-card {
-    animation: none;
+    animation-name: modal-fade;
+  }
+
+  .side-tab {
+    transition: transform 0s;
+  }
+
+  /* Closing: the panel fades first, then the tab steps out of view in one jump. */
+  .side-tab:not(.is-open) {
+    transition: transform 0s linear var(--dur-short);
+  }
+
+  .side-tab-panel {
+    transition: opacity var(--dur-short) var(--ease-out);
+  }
+
+  .side-tab:not(.is-open) .side-tab-panel {
+    opacity: 0;
   }
 }
 
@@ -751,7 +785,7 @@ body.is-intro .camera-widget {
   align-items: flex-end;
   padding: var(--space-xl) var(--gutter) clamp(var(--space-xl), 16vh, var(--space-4xl));
   background: linear-gradient(90deg, var(--scrim-strong), var(--scrim-soft) 60%);
-  transition: opacity var(--dur-long) var(--ease-in-out);
+  transition: opacity var(--dur-short) var(--ease-out);
 }
 
 .intro.is-leaving {

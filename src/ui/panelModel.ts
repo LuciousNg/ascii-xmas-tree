@@ -50,7 +50,8 @@ export function guideCardState(step: number, state: StateId): 'done' | 'current'
  * and settles without steps, and falls back a little more gently when the hand lets go.
  */
 export function easeHold(shown: number, target: number, dt: number): number {
-  const rate = target >= shown ? 16 : 10;
+  // Letting go drains faster than holding fills: the release is the system's answer, so it snaps.
+  const rate = target >= shown ? 16 : 30;
   const next = shown + (target - shown) * (1 - Math.exp(-rate * dt));
   return Math.abs(next - target) < 0.002 ? target : next;
 }
