@@ -4,8 +4,10 @@
 
 /** Cell width over cell height. */
 export const CELL_ASPECT = 0.6;
-/** Rows over the window height at full quality. */
-export const GRID_ROWS = 110;
+/** Rows over the window height at full quality: as many as stay readable as glyphs (about 6 px a row), 110 to 145. */
+export function gridRows(height: number): number {
+  return Math.max(110, Math.min(145, Math.round(height / 6)));
+}
 
 // Camera: a little above the tree, looking slightly down.
 export const CAM_DIST = 700;
@@ -118,7 +120,7 @@ export class CellGrid {
   public groundDepth = new Float32Array(0);
 
   /** Sizes the grid for a window; `scale` > 1 makes cells bigger (fewer cells, faster). */
-  public resize(width: number, height: number, scale = 1, rows = GRID_ROWS): void {
+  public resize(width: number, height: number, scale = 1, rows = gridRows(height)): void {
     this.ch = (height / rows) * scale;
     this.cw = this.ch * CELL_ASPECT;
     this.cols = Math.ceil(width / this.cw);

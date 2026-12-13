@@ -1,5 +1,5 @@
 import { createAuroraParticles } from './scenes/auroraLayer';
-import { Camera, CellGrid, GRID_ROWS, hash01, KIND_OTHER, KIND_TREE } from './scenes/cellGrid';
+import { Camera, CellGrid, hash01, KIND_OTHER, KIND_TREE } from './scenes/cellGrid';
 import { createGiftsParticles } from './scenes/giftsLayer';
 import {
   GROUND_COLORS,
@@ -242,7 +242,7 @@ export class AsciiRenderer {
   }
 
   private resizeGrid(): void {
-    this.grid.resize(this.width, this.height, this.cellScale, GRID_ROWS);
+    this.grid.resize(this.width, this.height, this.cellScale);
     this.px = glyphPx(this.grid.ch * this.dpr * GLYPH_SCALE);
     this.groundValid = false;
     this.groundKey = '';
@@ -351,7 +351,7 @@ export class AsciiRenderer {
     if (pal) return pal;
     const a = this.atlas;
     const { inner, outer } = COLOR_THEMES[theme];
-    const dark = mixHex(inner, '#000000', 0.2);
+    const dark = mixHex(inner, '#000000', 0.1);
     const light = mixHex(outer, '#FFFFFF', 0.45);
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {

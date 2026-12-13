@@ -14,7 +14,7 @@ export const TREE_TOP_Y = TREE_BASE_Y + TREE_HEIGHT;
 export const TREE_CELLS_FLOOR = 1600;
 
 /** Foliage glyphs from dark to light; the rasterizer picks one by brightness. */
-export const TREE_RAMP = ['+', 'o', '*', 'o', '0', '@', '#', '#'] as const;
+export const TREE_RAMP = ['o', 'o', '*', '0', '0', '@', '#', '#'] as const;
 /** Foliage color levels from dark (in shadow) to light (lit tips). */
 export const TREE_SHADE_LEVELS = 10;
 export const TRUNK_COLORS = ['#24150D', '#3B2416', '#5A3820', '#7A4E2C'] as const;
@@ -242,7 +242,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
   for (const tier of shape.tiers) {
     const tipY0 = tipHeight(tier, 0);
     const slantPx = Math.hypot(tier.radius, tier.yTop - tipY0) * cam.unitPx;
-    const nU = Math.max(3, Math.ceil((slantPx / ch) * 2));
+    const nU = Math.max(3, Math.ceil((slantPx / ch) * 1.9));
     // Tier offsets turn with the tree.
     const ox = tier.offsetX * cosR - tier.offsetZ * sinR;
     const oz = tier.offsetX * sinR + tier.offsetZ * cosR;
@@ -276,7 +276,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         // Needle texture fixed to the tree, so it turns with it.
         const ta = Math.floor((((theta % 6.2832) + 6.2832) % 6.2832) * (8 + 26 * (r / MAX_RADIUS)));
         const tex = hash01(ta, k, tier.index * 31 + 5);
-        let b = 0.06 + 0.88 * Math.pow(Math.max(0, d), 1.25) + rim + 0.26 * (tex - 0.5);
+        let b = 0.05 + 0.9 * Math.pow(Math.max(0, d), 1.25) + rim + 0.26 * (tex - 0.5);
         let char: number;
         let color: number;
         let glow = 0;

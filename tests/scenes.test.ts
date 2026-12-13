@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Camera, CellGrid, GRID_ROWS, KIND_OTHER, KIND_TREE } from '../src/scenes/cellGrid';
+import { Camera, CellGrid, gridRows, KIND_OTHER, KIND_TREE } from '../src/scenes/cellGrid';
 import { GROUND_RADIUS, groundSample, SPROUT_ART, SPROUT_HEIGHT } from '../src/scenes/groundLayer';
 import { createStarField, moonShade, SKY_STAR_COUNT, starGlyph } from '../src/scenes/idleLayer';
 import { LIGHT_PALETTE, LIGHT_TURNS, lightStringPoint } from '../src/scenes/lightsLayer';
@@ -50,7 +50,7 @@ function view(width: number, height: number): { cam: Camera; grid: CellGrid } {
   const cam = new Camera();
   cam.fit(width, height, TREE_HEIGHT, 2 * TREE_MAX_RADIUS, TREE_BASE_Y);
   const grid = new CellGrid();
-  grid.resize(width, height, 1, GRID_ROWS);
+  grid.resize(width, height);
   return { cam, grid };
 }
 
@@ -111,7 +111,7 @@ describe('tree generator', () => {
 describe('character grid', () => {
   it('keeps the nearest glyph in each cell', () => {
     const grid = new CellGrid();
-    grid.resize(120, 110, 1, GRID_ROWS);
+    grid.resize(120, 110);
     expect(grid.plot(3, 4, 500, 1, 1, 1, 0, KIND_OTHER)).toBe(true);
     expect(grid.plot(3, 4, 600, 2, 2, 1, 0, KIND_OTHER)).toBe(false);
     expect(grid.plot(3, 4, 400, 3, 3, 1, 0, KIND_OTHER)).toBe(true);
@@ -123,7 +123,14 @@ describe('character grid', () => {
     expect(grid.plot(3, 4, 600, 2, 2, 1, 0, KIND_OTHER)).toBe(true);
   });
 
-  it('draws the tree with 4,000-6,000 cells at full quality, the floor below that', () => {
+  it('keeps rows readable: about 6 px a row, 110 to 145 rows', () => {
+    expect(gridRows(600)).toBe(110);
+    expect(gridRows(720)).toBe(120);
+    expect(gridRows(1080)).toBe(145);
+    expect(gridRows(2160)).toBe(145);
+  });
+
+  it('draws the tree with 5,000-8,500 cells at full quality, the floor below that', () => {
     for (const [w, h] of [
       [1280, 720],
       [1920, 1080],
@@ -131,8 +138,8 @@ describe('character grid', () => {
       const { cam, grid } = view(w, h);
       rasterTree(buildTree(), cam, grid, PALETTE, { growth: 1, presence: 1 });
       const cells = grid.count(KIND_TREE);
-      expect(cells).toBeGreaterThanOrEqual(4000);
-      expect(cells).toBeLessThanOrEqual(6000);
+      expect(cells).toBeGreaterThanOrEqual(5000);
+      expect(cells).toBeLessThanOrEqual(8500);
       expect(TREE_CELLS_FLOOR).toBeLessThan(cells);
     }
   });

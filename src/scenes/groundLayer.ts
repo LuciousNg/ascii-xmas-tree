@@ -14,7 +14,7 @@ export const GROUND_COLORS = ['#3E3F44', '#66624F', '#948B6A', '#C2B585'] as con
 export const TUFT_GLYPHS = ['"', 'v', 'w', "'"] as const;
 export const TUFT_COLORS = ['#55775A', '#6F9A6A'] as const;
 /** Distance between ground rings, world units. */
-const RING_GAP = 24;
+const RING_GAP = 20;
 
 export interface GroundSample {
   /** Index into GROUND_GLYPHS, -1 for an empty cell. */
@@ -36,7 +36,7 @@ export function groundSample(x: number, z: number, front = 2, crests: readonly n
   const warp = valueNoise(x * 0.012, z * 0.012, 3) + 0.5 * valueNoise(x * 0.03, z * 0.03, 4);
   const band = 0.5 + 0.5 * Math.cos((2 * Math.PI * r) / RING_GAP + warp * 5);
   const breakup = 0.65 * valueNoise(x * 0.045, z * 0.11, 5) + 0.35 * valueNoise(x * 0.16, z * 0.3, 6);
-  let v = band * 0.6 + breakup * 0.6 - 0.12;
+  let v = band * 0.6 + breakup * 0.5 - 0.02;
   // Fainter toward the rim and in the freshly reached band.
   v *= 1 - 0.45 * Math.pow(r01 / edge, 3);
   v *= Math.min(1, (front - r01) / 0.12);
@@ -48,7 +48,7 @@ export function groundSample(x: number, z: number, front = 2, crests: readonly n
   if (v > 0.8) return { level: 3, tuft };
   if (v > 0.62) return { level: 2, tuft };
   if (v > 0.47) return { level: 1, tuft };
-  if (v > 0.36) return { level: 0, tuft };
+  if (v > 0.3) return { level: 0, tuft };
   return { level: -1, tuft };
 }
 
