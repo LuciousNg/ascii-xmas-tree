@@ -1,10 +1,10 @@
 /* Hallmark · shape: app screen · genre: atmospheric · theme: Kiln (deal 1/3, seed webcam-toy-where-hand-2319·05a22752·2026-12-13·r0) · redesign: full
- * nav: kept, the side tab and replay · signature: the seven-step track, lit one heat band per step from oxblood to white heat, under the step count set in Boska · states: idle, loading, running, error, no camera (keyboard), done · kiln: ember
- * axes: dark/high-contrast-serif/warm · posture: full-palette · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V5 · weakest: E, the panels sit on a blue night they do not share; kept them opaque warm wells so they read as the one warm thing rather than tinting them toward the sky */
+ * nav: kept, the side tab and replay · signature: the seven-step track, lit one band per step from night blue to the star's gold, under the step count set in Boska · states: idle, loading, running, error, no camera (keyboard), done · kiln: night (a colourway taken from the scene, by request)
+ * axes: dark/high-contrast-serif/cool · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V5 · weakest: E, the ember palette fought the blue night; the colours now come from the canvas itself (sky, moon, star) */
 /* Hallmark · waive 28b · index.html #webcam is a getUserMedia stream, hidden until the camera runs · a live camera has no frame to poster */
 /* Hallmark · answered F7 · .slot is a meter and .tab-handle a button: pills by role */
-/* Hallmark · answered heat · the theme keeps the ramp for temperature; here it measures how far the tree is built, the scene's one climbing quantity */
+/* Hallmark · answered ramp · Kiln's heat ramp is replaced by a step ramp in the scene's colours; it measures how far the tree is built */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -110,7 +110,7 @@ body {
   cursor: not-allowed;
 }
 
-/* Switched on (sound playing, camera running): an ember fill, the letters in its dark ink. */
+/* Switched on (sound playing, camera running): a gold fill, the letters in its dark ink. */
 .btn.is-on,
 .btn[aria-pressed='true'] {
   background: var(--color-accent);
@@ -210,8 +210,8 @@ body {
   white-space: nowrap;
 }
 
-/* Seven cells, one per step. Each cell is its own band of the heat ramp, oxblood at step 1 to
-   white heat at step 7; an opaque cover slides right to reveal the steps reached. main.ts sets
+/* Seven cells, one per step. Each cell is its own band of the step ramp, night blue at step 1 to
+   the star's gold at step 7; an opaque cover slides right to reveal the steps reached. main.ts sets
    --reached (0 to 1). */
 .slot {
   height: 6px;
@@ -228,13 +228,13 @@ body {
   overflow: clip;
   background: linear-gradient(
     90deg,
-    var(--heat-2) 0 calc(100% / 7),
-    var(--heat-3) 0 calc(200% / 7),
-    var(--heat-3h) 0 calc(300% / 7),
-    var(--heat-4) 0 calc(400% / 7),
-    var(--heat-4h) 0 calc(500% / 7),
-    var(--heat-5) 0 calc(600% / 7),
-    var(--heat-6) 0
+    var(--step-1) 0 calc(100% / 7),
+    var(--step-2) 0 calc(200% / 7),
+    var(--step-3) 0 calc(300% / 7),
+    var(--step-4) 0 calc(400% / 7),
+    var(--step-5) 0 calc(500% / 7),
+    var(--step-6) 0 calc(600% / 7),
+    var(--step-7) 0
   );
 }
 
@@ -247,7 +247,7 @@ body {
   transition: transform var(--dur-long) var(--ease-in-out);
 }
 
-/* The hold meter: a hairline that fills with ember while a gesture is held (main.ts eases it
+/* The hold meter: a hairline that fills with gold while a gesture is held (main.ts eases it
    every frame). */
 .slot-hold {
   height: 2px;
@@ -674,7 +674,7 @@ body.is-intro .camera-widget {
   color: var(--color-muted);
 }
 
-/* The step to do now: its number in an ember disc. */
+/* The step to do now: its number in a gold disc. */
 .guide-card[data-state='current'] .guide-num {
   background: var(--color-accent);
   color: var(--color-accent-ink);

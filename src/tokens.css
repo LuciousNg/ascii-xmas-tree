@@ -1,6 +1,7 @@
-/* Kiln (ember colourway) over the night scene: a near-black ground, cream ink, Boska over Geist,
- * smoked wells, and heat only where the tree is being built. The scene is the cold; the panels are
- * the one warm thing on screen. Boska is served from src/fonts (no network needed). */
+/* Kiln's type and surfaces in the scene's own colours: wells cut from the night sky (the canvas
+ * sky runs #0C0F16 to #161A22), moonlight ink, and the star's gold as the one signal. The step track
+ * climbs from deep night blue through frost and moonlight to the gold of the star on top.
+ * Boska is served from src/fonts (no network needed). */
 @font-face {
   font-family: "Boska";
   src: url("./fonts/boska-500.woff2") format("woff2");
@@ -23,29 +24,28 @@
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 
-  /* Ground and ink */
-  --color-paper: oklch(13% 0.012 40); --color-paper-2: oklch(17.5% 0.016 40); --color-paper-3: oklch(22% 0.018 40);
-  --color-ink: oklch(94% 0.02 80); --color-ink-2: oklch(84% 0.025 70); --color-muted: oklch(72% 0.03 60);
-  --color-rule: oklch(96% 0.01 80 / 0.12);
-  --color-rule-strong: oklch(96% 0.01 80 / 0.28);
+  /* Ground and ink: the night sky, moonlight and snow */
+  --color-paper: oklch(14% 0.018 266); --color-paper-2: oklch(18.5% 0.022 265); --color-paper-3: oklch(24% 0.026 264);
+  --color-ink: oklch(95% 0.03 95); --color-ink-2: oklch(86% 0.028 262); --color-muted: oklch(71% 0.032 262);
+  --color-rule: oklch(93% 0.03 264 / 0.13);
+  --color-rule-strong: oklch(93% 0.03 264 / 0.3);
 
-  /* The one signal, and the states that are not it */
-  --color-accent: oklch(70% 0.2 45); --color-accent-ink: oklch(14% 0.02 40); --color-focus: oklch(76% 0.19 56);
+  /* The one signal (the star's gold), and the states that are not it */
+  --color-accent: oklch(84% 0.13 90); --color-accent-ink: oklch(19% 0.03 80); --color-focus: oklch(91% 0.09 94);
   --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
   --color-live: var(--color-success);
 
-  /* Heat ramp: oxblood low to white heat. Here it measures how far the tree has been built. */
-  --heat-0: oklch(12% 0.012 40); --heat-1: oklch(22% 0.07 22); --heat-2: oklch(40% 0.16 27); --heat-3: oklch(60% 0.21 36);
-  --heat-4: oklch(76% 0.19 56); --heat-5: oklch(89% 0.14 78); --heat-6: oklch(98% 0.04 95);
-  --heat-3h: oklch(68% 0.2 46); --heat-4h: oklch(83% 0.17 67);
+  /* Step ramp, one band per step: night blue, frost, snow, moonlight, the star's gold. */
+  --step-1: oklch(42% 0.09 262); --step-2: oklch(54% 0.1 255); --step-3: oklch(67% 0.08 245);
+  --step-4: oklch(80% 0.05 240); --step-5: oklch(91% 0.06 95); --step-6: oklch(89% 0.1 93); --step-7: oklch(84% 0.13 90);
 
   /* Wells: smoked, a step above the ground; the scrims let the night through behind text */
   --well: var(--color-paper-2);
   --well-raised: var(--color-paper-3);
-  --scrim-strong: oklch(13% 0.012 40 / 0.72);
-  --scrim-soft: oklch(13% 0.012 40 / 0);
-  --track: oklch(96% 0.01 80 / 0.1);
-  --shadow-card: 0 50px 90px -30px oklch(8% 0.01 40 / 0.5);
+  --scrim-strong: oklch(12% 0.018 266 / 0.72);
+  --scrim-soft: oklch(12% 0.018 266 / 0);
+  --track: oklch(93% 0.03 264 / 0.1);
+  --shadow-card: 0 50px 90px -30px oklch(6% 0.02 266 / 0.6);
 
   /* Edges: the gap from the window, kept clear of notches and home bars */
   --edge: var(--space-md);
