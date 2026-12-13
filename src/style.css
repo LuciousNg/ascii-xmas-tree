@@ -253,14 +253,16 @@ body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  padding-inline: var(--space-sm);
+  padding-inline: var(--space-xs);
 }
 
 .tab-actions .btn {
+  min-width: 0;
+  overflow: hidden;
   justify-content: flex-start;
-  gap: 6px;
+  gap: 5px;
   min-height: 36px;
-  padding: 0 var(--space-xs);
+  padding: 0 7px;
   font-size: 0.8125rem;
 }
 
@@ -285,10 +287,26 @@ body {
   color: var(--color-muted);
 }
 
+/* The values change while the camera runs; the tab keeps its size: one line each (the full
+   text is in the title), two fixed lines for the gesture seen. */
 .tab-status dd {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   color: var(--color-ink-2);
-  text-wrap: pretty;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-status #status-gesture {
+  display: -webkit-box;
+  height: calc(2 * 1.4em);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .tab-status[data-state='running'] #status-camera {
@@ -837,4 +855,13 @@ body.is-intro .camera-widget {
     white-space: normal;
     text-wrap: balance;
   }
+}
+
+/* Button labels change with the camera state; they never push the button wider. */
+.tab-actions .btn > span:last-child {
+  min-width: 0;
+  padding-block: 0.25em;
+  overflow: hidden;
+  line-height: 1.25;
+  text-overflow: ellipsis;
 }

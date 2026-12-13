@@ -276,6 +276,8 @@ function bootstrap(): void {
     statusCamera.textContent = running ? 'Đang chạy' : latestStatus.state === 'idle' ? 'Đã tắt' : latestStatus.message;
     statusHands.textContent = String(hands);
     statusGesture.textContent = running ? (latestOutput?.raw ?? 'Không thấy tay') : 'Chưa có';
+    statusCamera.title = statusCamera.textContent;
+    statusGesture.title = statusGesture.textContent;
     statusRecordRow.hidden = !recordNote;
     statusRecord.textContent = recordNote;
     holdFillEl.style.transform = `scaleX(${running ? (latestOutput?.progress ?? 0) : 0})`;
@@ -321,7 +323,7 @@ function bootstrap(): void {
       cameraWidget.classList.toggle('is-hidden', !isRunning);
       cameraBtn.disabled = isLoading;
       cameraBtn.classList.toggle('is-on', isRunning);
-      cameraBtnText.textContent = isLoading ? 'Đang mở camera' : isRunning ? 'Tắt camera' : 'Bật camera';
+      cameraBtnText.textContent = isLoading ? 'Đang mở' : isRunning ? 'Tắt camera' : 'Bật camera';
 
       if (!isRunning) {
         gestureController.reset();

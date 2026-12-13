@@ -27,7 +27,7 @@ export const TIER_RADIUS_JITTER = 0.08;
 /** A branch tip hangs this fraction of the branch length below where it starts. */
 const DROOP = 0.26;
 /** Height of trunk showing under the lowest tier, as a fraction of the tree height. */
-const TRUNK_SHOWING = 0.19;
+const TRUNK_SHOWING = 0.215;
 const TRUNK_RADIUS = 0.04 * TREE_HEIGHT;
 const TIER_SPAN = 1.25;
 
@@ -295,7 +295,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
           const bb = b < 0 ? 0 : b > 0.999 ? 0.999 : b;
           char = ramp[Math.floor(bb * nRamp)];
           color = shades[Math.floor(bb * nShade)];
-          if (bb > 0.93) glow = 1;
+          if (bb > 0.985) glow = 1;
         }
         if (grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, alpha, glow, KIND_TREE)) written++;
       }

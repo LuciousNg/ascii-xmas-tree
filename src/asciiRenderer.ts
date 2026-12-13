@@ -57,7 +57,7 @@ const ROT_SPEED_BASE = (Math.PI * 2) / 20;
 const ROT_SPEED_FAST = (Math.PI * 2) / 4;
 
 /** Font size over cell height: glyphs nearly touch, like a dense terminal. */
-const GLYPH_SCALE = 1.12;
+const GLYPH_SCALE = 1.2;
 /** Depth of the sky: behind everything. */
 const SKY_DEPTH = 1e6;
 
@@ -352,7 +352,7 @@ export class AsciiRenderer {
     const a = this.atlas;
     const { inner, outer } = COLOR_THEMES[theme];
     const dark = mixHex(inner, '#000000', 0.1);
-    const light = mixHex(outer, '#FFFFFF', 0.45);
+    const light = mixHex(outer, '#FFFFFF', 0.22);
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {
       const t = i / (TREE_SHADE_LEVELS - 1);
@@ -741,7 +741,7 @@ export class AsciiRenderer {
       const tw = 0.8 + 0.2 * Math.sin(this.elapsed * 2 + p.color * 1.7 + Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN));
       for (const dy of [0, -0.95]) {
         if (!cam.project(p.x, p.y + dy * rowWorld, p.z, true)) continue;
-        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], tw, 1, KIND_OTHER);
+        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], tw * (center ? 0.9 : 0.7), 0, KIND_OTHER);
       }
     }
     // The head of the string, while it is still winding down: a small sparkle.
@@ -750,10 +750,10 @@ export class AsciiRenderer {
       if (!cam.project(p.x, p.y, p.z, true) || cam.front < -0.3 * TREE_MAX_RADIUS) return;
       const c0 = Math.floor(cam.sx / grid.cw);
       const r0 = Math.floor(cam.sy / grid.ch);
-      const hot = a.colorId('#FFF3B0');
+      const hot = a.colorId('#F2E3B0');
       const put = (dc: number, dr: number, c: string, alpha: number, glow: number) =>
         grid.plot(c0 + dc, r0 + dr, 0, a.charId(c), hot, alpha, glow, KIND_OTHER);
-      put(0, 0, '*', 1, 2);
+      put(0, 0, '*', 0.95, 1);
       for (const d of [1, 2, 3]) {
         put(d, 0, d === 3 ? '.' : '-', 1 - d * 0.25, 1);
         put(-d, 0, d === 3 ? '.' : '-', 1 - d * 0.25, 1);
@@ -859,10 +859,10 @@ export class AsciiRenderer {
     s.drawImage(this.bloom, 0, 0, this.bloomSmall.width, this.bloomSmall.height);
     const ctx = this.ctx;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.22;
+    ctx.globalAlpha = 0.15;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.bloom, 0, 0, this.canvas.width, this.canvas.height);
-    ctx.globalAlpha = 0.26;
+    ctx.globalAlpha = 0.18;
     ctx.drawImage(this.bloomSmall, 0, 0, this.canvas.width, this.canvas.height);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
