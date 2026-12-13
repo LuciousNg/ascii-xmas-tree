@@ -239,7 +239,10 @@ function bootstrap(): void {
   const stateMachine = new StateMachine();
   const renderer = new AsciiRenderer(canvas);
   const gestureController = new GestureController();
-  const audioController = new AudioController();
+  const audioController = new AudioController({
+    ...renderer.getSoundMarks(),
+    lineCounts: () => renderer.getSkyLineCounts(),
+  });
   const debugPanel = new DebugPanel(document.body);
   const recorder = new GestureRecorder();
   let recordNote = '';
@@ -434,6 +437,7 @@ function bootstrap(): void {
     renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), stateMachine.getSprinkleX());
 
     const sceneStats = renderer.getStats();
+    audioController.update(stateMachine.getState(), stateMachine.getProgress(), dt, sceneStats.sprinkleCount, sceneStats.sparkCount);
     debugPanel.update(
       {
         raw: latestOutput?.raw ?? 'No hands seen',
@@ -449,6 +453,7 @@ function bootstrap(): void {
         treeParticlesFloor: sceneStats.treeParticlesFloor,
         frameMs: sceneStats.frameMs,
         renderMs: sceneStats.renderMs,
+        audio: audioController.debugLine(),
       },
       now
     );

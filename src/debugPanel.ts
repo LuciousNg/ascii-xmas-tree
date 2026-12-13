@@ -15,6 +15,8 @@ export interface DebugInfo {
   treeParticlesFloor: number;
   frameMs: number;
   renderMs: number;
+  /** AudioContext state and voices playing. */
+  audio: string;
 }
 
 const REFRESH_MS = 100;
@@ -82,6 +84,7 @@ export class DebugPanel {
     const lines = [
       `FPS: ${info.fps.toFixed(0)} (${info.frameMs.toFixed(1)} ms/frame, render ${info.renderMs.toFixed(1)} ms)`,
       `Tree cells: ${info.treeParticles}/${info.treeParticlesMax} (floor ${info.treeParticlesFloor})`,
+      info.audio,
       `Current step: ${info.state}`,
       `Locked for: ${Math.ceil(info.lockMs)} ms`,
       `Hands: ${info.handCount}`,

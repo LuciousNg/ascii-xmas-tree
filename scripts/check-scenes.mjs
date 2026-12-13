@@ -54,6 +54,18 @@ try {
   for (const [w, h] of VIEWPORTS) {
     const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
     const page = await context.newPage();
+    // Headless Chromium sometimes fails or stalls on one capture of the animated canvas; retry it.
+    const shoot = page.screenshot.bind(page);
+    page.screenshot = async (opts) => {
+      for (let tries = 1; ; tries++) {
+        try {
+          return await shoot({ timeout: 15000, ...opts });
+        } catch (err) {
+          if (tries >= 3) throw err;
+          await page.clock.runFor(16);
+        }
+      }
+    };
     page.on('pageerror', (e) => problems.push(`${w}x${h}: lỗi trang: ${e.message}`));
     await page.clock.install();
     await page.goto(url, { waitUntil: 'load' });

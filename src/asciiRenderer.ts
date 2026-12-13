@@ -499,6 +499,19 @@ export class AsciiRenderer {
     return this.figures.map((f) => ({ name: f.c.name, points: f.px.map((p) => ({ ...p })) }));
   }
 
+  /** Read-only facts for the sound cues: bauble heights (0 foot, 1 tip) and the box count. */
+  public getSoundMarks(): { ornamentHeights: number[]; giftCount: number } {
+    return {
+      ornamentHeights: this.ornaments.map((o) => (o.y - TREE_BASE_Y) / TREE_HEIGHT),
+      giftCount: this.gifts.length,
+    };
+  }
+
+  /** Lines of each constellation shown now, in drawing order. */
+  public getSkyLineCounts(): number[] {
+    return this.figures.map((f) => f.c.lines.length);
+  }
+
   public getStats(): RendererStats {
     return {
       treeParticles: this.treeCells,
