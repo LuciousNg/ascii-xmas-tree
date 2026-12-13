@@ -27,6 +27,7 @@ export interface SoundSink {
   meteor(): void;
   gliss(): void;
   sprinkle(density: number): void;
+  setSprinkleHiss(density: number): void;
   setSpin(level: number): void;
   spinSpark(): void;
 }
@@ -69,6 +70,7 @@ export class SoundEngine implements SoundSink {
   private wind: Bed | null = null;
   private pad: Bed | null = null;
   private spin: (Bed & { filter: BiquadFilterNode; lastLevel: number }) | null = null;
+  private hiss: (Bed & { lastLevel: number }) | null = null;
 
   constructor(ctx: BaseAudioContext, destination: AudioNode = ctx.destination, seed = 2512) {
     this.ctx = ctx;
@@ -179,9 +181,10 @@ export class SoundEngine implements SoundSink {
       for (const s of v.sources) safeStop(s, end + 0.02);
       this.limiter.remove(id);
     }
-    for (const bed of [this.pad, this.spin]) if (bed) this.stopBed(bed, end + 0.02);
+    for (const bed of [this.pad, this.spin, this.hiss]) if (bed) this.stopBed(bed, end + 0.02);
     this.pad = null;
     this.spin = null;
+    this.hiss = null;
     this.fx.gain.setValueAtTime(0, end + 0.04);
     this.fx.gain.linearRampToValueAtTime(1, end + 0.08);
     this.amb.gain.linearRampToValueAtTime(1, end + SOUND.ambienceReturn);
@@ -362,6 +365,40 @@ export class SoundEngine implements SoundSink {
     const deg = s.degreeMin + Math.floor(this.rng() * (s.degreeMax - s.degreeMin + 1));
     const level = s.levelMin + (s.levelMax - s.levelMin) * Math.min(1, Math.max(0, density));
     this.bell(when, pentatonicFreq(deg), 0.35, level, this.fx, 0.002);
+  }
+
+  /**
+   * Sprinkled snow: a soft rustle while flakes fall, louder with more of them (density 0..1).
+   * A fast wobble on its level makes it grainy; params move only on a real change.
+   */
+  public setSprinkleHiss(density: number, when = this.now): void {
+    const h = SOUND.sprinkleHiss;
+    if (!this.hiss) {
+      if (density < 0.01) return;
+      const ctx = this.ctx;
+      const src = this.noiseSource(when);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = h.band;
+      filter.Q.value = h.q;
+      const grain = ctx.createGain();
+      grain.gain.value = 1 - h.wobbleDepth;
+      const wobble = ctx.createOscillator();
+      wobble.frequency.value = h.wobbleRate;
+      const depth = ctx.createGain();
+      depth.gain.value = h.wobbleDepth;
+      wobble.connect(depth).connect(grain.gain);
+      wobble.start(when);
+      const level = ctx.createGain();
+      level.gain.value = 0;
+      src.connect(filter).connect(grain).connect(level).connect(this.fx);
+      this.hiss = { sources: [src, wobble], nodes: [filter, grain, depth], level, lastLevel: 0 };
+    }
+    const hs = this.hiss;
+    const target = density < 0.01 || !this.enabled ? 0 : density;
+    if (Math.abs(target - hs.lastLevel) < h.step && !(target === 0 && hs.lastLevel > 0)) return;
+    hs.lastLevel = target;
+    hs.level.gain.setTargetAtTime(h.level * Math.sqrt(target), when, 0.35);
   }
 
   /** Spin: a soft whoosh following the spin level 0..1; params move only on a real change. */

@@ -204,7 +204,7 @@ try {
     await page.clock.runFor(3000);
     await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-xoay.png`) });
     const counts = await page.evaluate(() => window.__t.stats());
-    if (counts.sprinkleCount > 250 || counts.sparkCount > 60) problems.push(`${w}x${h}: quá nhiều hạt (${counts.sprinkleCount} tuyết, ${counts.sparkCount} hạt văng)`);
+    if (counts.sprinkleCount > 480 || counts.sparkCount > 60) problems.push(`${w}x${h}: quá nhiều hạt (${counts.sprinkleCount} tuyết, ${counts.sparkCount} hạt văng)`);
     await page.evaluate(() => window.__t.setSpinning(false));
 
     // Reset clears everything at once or within a fade.

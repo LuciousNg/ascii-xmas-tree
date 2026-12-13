@@ -1,10 +1,10 @@
 import { mulberry32 } from './random';
 
 /** Sprinkled snow: tiny glittering flakes, at most this many at once (fewer at low quality). */
-export const SPRINKLE_MAX = 250;
-export const SPRINKLE_MAX_LOW = 150;
+export const SPRINKLE_MAX = 480;
+export const SPRINKLE_MAX_LOW = 300;
 /** New flakes a second while the hand sprinkles. */
-const SPRINKLE_RATE = 48;
+const SPRINKLE_RATE = 64;
 /** Glyphs from small to large, and their colors (white, ice, pale gold). */
 export const SPRINKLE_GLYPHS = ['.', '+', '*'] as const;
 export const SPRINKLE_COLORS = ['#FFFFFF', '#DDF0FF', '#FFF3C4'] as const;

@@ -156,7 +156,7 @@ function recorder() {
   let at = 0;
   const sink = new Proxy({} as SoundSink, {
     get: (_t, name: string) => (...args: number[]) => {
-      if (name !== 'setSpin') calls.push({ name, at, args });
+      if (name !== 'setSpin' && name !== 'setSprinkleHiss') calls.push({ name, at, args });
     },
   });
   return { calls, sink, setTime: (t: number) => (at = t), count: (n: string) => calls.filter((c) => c.name === n).length };

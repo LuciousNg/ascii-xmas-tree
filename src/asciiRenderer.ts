@@ -1616,7 +1616,7 @@ export class AsciiRenderer {
     const ids: number[] = [];
     for (let g = 0; g < SPRINKLE_GLYPHS.length; g++) {
       for (let c = 0; c < SPRINKLE_COLORS.length; c++) {
-        ids.push(a.sprite(a.charId(SPRINKLE_GLYPHS[g]), a.colorId(SPRINKLE_COLORS[c]), glyphPx((6.5 + 1.9 * g) * k * d), g >= 1 ? 1 : 0));
+        ids.push(a.sprite(a.charId(SPRINKLE_GLYPHS[g]), a.colorId(SPRINKLE_COLORS[c]), glyphPx((5.5 + 1.5 * g) * k * d), g >= 1 ? 1 : 0));
       }
     }
     const img = a.source();

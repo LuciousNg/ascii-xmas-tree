@@ -43,7 +43,9 @@ export const SOUND = {
 
   gliss: { length: 1, notes: 10, fromDegree: 21, toDegree: 8, level: 0.05 },
 
-  sprinkle: { maxPerSecond: 7, minPerSecond: 2, fullCount: 200, levelMin: 0.015, levelMax: 0.045, degreeMin: 15, degreeMax: 21 },
+  sprinkle: { maxPerSecond: 4, minPerSecond: 1.5, fullCount: 400, levelMin: 0.004, levelMax: 0.012, degreeMin: 15, degreeMax: 21 },
+  /** Rustle of the falling snow: band-passed noise, grainy from a fast wobble, louder with more flakes. */
+  sprinkleHiss: { band: 2800, q: 0.7, level: 0.05, wobbleRate: 9, wobbleDepth: 0.35, step: 0.03 },
   spin: { band: 420, bandRange: 900, q: 0.9, level: 0.06, step: 0.02, sparksPerSecond: 4, sparkLevel: 0.03 },
 } as const;
 

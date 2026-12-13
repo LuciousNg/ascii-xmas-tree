@@ -150,6 +150,7 @@ export class SoundCues {
     } else {
       this.sprinkleAcc = 0;
     }
+    sink.setSprinkleHiss(Math.min(1, sprinkleCount / SOUND.sprinkle.fullCount));
 
     // Spin: the whoosh follows the level; new sparks thrown out ring a little.
     sink.setSpin(p.spin);

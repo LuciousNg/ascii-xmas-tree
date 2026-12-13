@@ -35,7 +35,8 @@ try {
       ['constellation lines, 8 + 6 notes (step 7)', 4.5, true, (e) => { for (let i = 0; i < 8; i++) e.lineNote(0, i, 0.4 + i * 0.325); for (let i = 0; i < 6; i++) e.lineNote(1, i, 0.4 + i * 0.433); }],
       ['shooting star (step 7)', 1.6, true, (e) => e.meteor(0)],
       ['V sign glissando', 2, true, (e) => e.gliss(0)],
-      ['sprinkle, dense for 3 s', 3.6, true, (e) => { for (let t = 0; t < 3; t += 1 / 7) e.sprinkle(1, t); }],
+      ['sprinkle, dense for 3 s: rustle and soft tings, reset at 3 s', 3.6, true, (e) => { e.setSprinkleHiss(1, 0); for (let t = 0; t < 3; t += 1 / 4) e.sprinkle(1, t); e.reset(3); }],
+      ['sprinkle rustle alone, half density', 2, false, (e) => e.setSprinkleHiss(0.5, 0)],
       ['spin whoosh and sparks, reset at 4 s', 5, true, (e) => { e.setSpin(1, 0); for (let t = 0.2; t < 3.5; t += 0.25) e.spinSpark(t); e.reset(4); }],
       ['ambience, 10 s (wind keeps going)', 10, false, (e) => { e.startAmbience(0); e.update(10); }],
       ['everything at once, then reset at 3 s', 4, true, (e) => {
