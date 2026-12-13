@@ -1,20 +1,28 @@
-import { StateMachine } from './stateMachine';
 import { StateId } from './types';
+
+export interface KeyboardHandlers {
+  onReset: () => void;
+  onToggleDebug: () => void;
+  /** Keys 0-7 only act while the debug panel is on. */
+  isDebugOn: () => boolean;
+  onDebugState: (id: StateId) => void;
+}
 
 export class KeyboardController {
   private readonly handleKeyDown: (e: KeyboardEvent) => void;
 
-  constructor(stateMachine: StateMachine) {
+  constructor(handlers: KeyboardHandlers) {
     this.handleKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLInputElement) return;
 
-      if (e.key === 't' || e.key === 'T') {
-        stateMachine.cycleTheme();
-        return;
-      }
-
-      if (/^[0-8]$/.test(e.key)) {
-        stateMachine.setState(Number(e.key) as StateId);
+      const key = e.key.toLowerCase();
+      if (key === 'd') {
+        handlers.onToggleDebug();
+      } else if (key === 'r') {
+        handlers.onReset();
+      } else if (/^[0-7]$/.test(key) && handlers.isDebugOn()) {
+        handlers.onDebugState(Number(key) as StateId);
       }
     };
 

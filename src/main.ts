@@ -1,16 +1,16 @@
 import './style.css';
 import { AsciiRenderer } from './asciiRenderer';
 import { AudioController } from './audio/audioController';
-import { GestureRecognizer, GestureStabilizer, Point2D } from './gestureRecognizer';
+import { DebugPanel } from './debugPanel';
+import { ControllerOutput, GestureController } from './gestureController';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
-import { COLOR_THEMES, STATES_META, StateId } from './types';
+import { COLOR_THEMES, EXTRA_GESTURES_HINT, LAST_SEQUENTIAL_STATE, STATES_META } from './types';
 
 interface HudRefs {
   cameraToggleBtn: HTMLButtonElement;
   musicToggleBtn: HTMLButtonElement;
-  themeToggleBtn: HTMLButtonElement;
   liveStatusEl: HTMLElement;
   holdFillEl: HTMLElement;
 }
@@ -27,22 +27,13 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
         <div class="hud-state-desc" id="hud-state-desc"></div>
         <div class="hud-next-hint" id="hud-next-hint"></div>
       </div>
-      <div class="hud-controls" id="hud-controls"></div>
       <div class="hud-camera-section">
         <div class="hud-action-row">
-          <button type="button" class="hud-cam-btn" id="camera-toggle-btn">
-            Bật Cam
-          </button>
-          <button type="button" class="hud-music-btn" id="music-toggle-btn">
-            Bật nhạc
-          </button>
-          <button type="button" class="hud-theme-btn" id="theme-toggle-btn" title="Đổi bảng màu (Phím T)">
-            Màu: Classic
-          </button>
+          <button type="button" class="hud-cam-btn" id="camera-toggle-btn">Bật Cam</button>
+          <button type="button" class="hud-music-btn" id="music-toggle-btn">Bật nhạc</button>
+          <button type="button" class="hud-theme-btn" id="theme-toggle-btn" title="Đổi màu cây">Màu</button>
         </div>
-        <div class="hud-live-status" id="hud-live-status">
-          Camera: Đang khởi tạo...
-        </div>
+        <div class="hud-live-status" id="hud-live-status">Camera: Đang khởi tạo...</div>
         <div class="hud-hold-track" aria-hidden="true">
           <div class="hud-hold-fill" id="hud-hold-fill"></div>
         </div>
@@ -53,55 +44,37 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
   const labelEl = root.querySelector<HTMLElement>('#hud-state-label')!;
   const descEl = root.querySelector<HTMLElement>('#hud-state-desc')!;
   const nextHintEl = root.querySelector<HTMLElement>('#hud-next-hint')!;
-  const controlsEl = root.querySelector<HTMLElement>('#hud-controls')!;
   const cameraToggleBtn = root.querySelector<HTMLButtonElement>('#camera-toggle-btn')!;
   const musicToggleBtn = root.querySelector<HTMLButtonElement>('#music-toggle-btn')!;
   const themeToggleBtn = root.querySelector<HTMLButtonElement>('#theme-toggle-btn')!;
   const liveStatusEl = root.querySelector<HTMLElement>('#hud-live-status')!;
   const holdFillEl = root.querySelector<HTMLElement>('#hud-hold-fill')!;
 
-  const buttons = new Map<StateId, HTMLButtonElement>();
-
-  for (const meta of STATES_META) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'hud-btn';
-    btn.title = `${meta.name} (Phím ${meta.id})`;
-    btn.innerHTML = `<span class="hud-key">${meta.id}</span><span class="hud-btn-name">${meta.name}</span>`;
-    btn.addEventListener('click', () => {
-      stateMachine.setState(meta.id);
-    });
-    controlsEl.appendChild(btn);
-    buttons.set(meta.id, btn);
-  }
-
   stateMachine.subscribe((activeId) => {
-    const meta = STATES_META.find((m) => m.id === activeId) ?? STATES_META[0];
-    const nextId = stateMachine.getNextExpectedState();
-    const nextMeta = nextId !== null ? STATES_META.find((m) => m.id === nextId) : null;
+    const meta = STATES_META[activeId];
+    const nextId = stateMachine.getNextStep();
 
-    labelEl.textContent = `0${meta.id} · ${meta.name}`;
+    labelEl.textContent = `Bước ${meta.id}: ${meta.name}`;
     descEl.textContent = meta.description;
-    nextHintEl.textContent = nextMeta
-      ? `Chờ cử chỉ ${nextMeta.id}: ${nextMeta.gesture}`
-      : 'Hoàn tất 8/8! Bấm phím 0 hoặc chọn 0 để reset';
-
-    for (const [id, btn] of buttons.entries()) {
-      btn.classList.toggle('is-active', id === activeId);
-      btn.classList.toggle('is-next', id === nextId);
+    if (activeId < LAST_SEQUENTIAL_STATE && nextId !== null) {
+      nextHintEl.textContent = `Tiếp theo: ${STATES_META[nextId].gesture}`;
+    } else if (activeId === LAST_SEQUENTIAL_STATE) {
+      nextHintEl.textContent = `Tiếp theo: ${STATES_META[LAST_SEQUENTIAL_STATE + 1].gesture}. ${EXTRA_GESTURES_HINT}`;
+    } else {
+      nextHintEl.textContent = EXTRA_GESTURES_HINT;
     }
+    themeToggleBtn.disabled = !stateMachine.canChangeThemeManually();
   });
 
   stateMachine.subscribeTheme((themeId) => {
-    const theme = COLOR_THEMES[themeId];
-    themeToggleBtn.textContent = `Màu: ${theme.name}`;
+    themeToggleBtn.textContent = `Màu: ${COLOR_THEMES[themeId].name}`;
   });
 
   themeToggleBtn.addEventListener('click', () => {
-    stateMachine.cycleTheme();
+    stateMachine.changeThemeManually();
   });
 
-  return { cameraToggleBtn, musicToggleBtn, themeToggleBtn, liveStatusEl, holdFillEl };
+  return { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl };
 }
 
 function bootstrap(): void {
@@ -117,65 +90,59 @@ function bootstrap(): void {
 
   const stateMachine = new StateMachine();
   const renderer = new AsciiRenderer(canvas);
-  const keyboard = new KeyboardController(stateMachine);
-  const gestureRecognizer = new GestureRecognizer();
-  const gestureStabilizer = new GestureStabilizer(500, 140);
+  const gestureController = new GestureController();
   const audioController = new AudioController();
+  const debugPanel = new DebugPanel(document.body);
 
-  const { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl } = createHud(
-    hudRoot,
-    stateMachine
-  );
+  const { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl } = createHud(hudRoot, stateMachine);
+
+  const keyboard = new KeyboardController({
+    onReset: () => stateMachine.reset(),
+    onToggleDebug: () => debugPanel.toggle(),
+    isDebugOn: () => debugPanel.isVisible(),
+    onDebugState: (id) => stateMachine.debugSetState(id),
+  });
 
   let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Đã tắt', handCount: 0 };
-  let latestGestureLabel = 'Không thấy tay';
-  let latestHoldProgress = 0;
-  let handSprinklePointer: Point2D | null = null;
-  let mouseSprinklePointer: Point2D | null = null;
+  let latestOutput: ControllerOutput | null = null;
 
   const updateLiveStatusLine = () => {
     if (latestStatus.state === 'running') {
       liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | ${latestGestureLabel}`;
-      holdFillEl.style.width = `${Math.round(latestHoldProgress * 100)}%`;
-    } else if (latestStatus.state === 'loading') {
-      liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = `Camera: ${latestStatus.message}`;
-      holdFillEl.style.width = '0%';
-    } else if (latestStatus.state === 'error') {
-      liveStatusEl.classList.add('is-error');
-      liveStatusEl.textContent = `Camera: ${latestStatus.message} (Phím 0–8)`;
-      holdFillEl.style.width = '0%';
-    } else {
-      liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = 'Camera: Đã tắt | Dùng phím 0–8';
-      holdFillEl.style.width = '0%';
+      liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | ${latestOutput?.raw ?? 'Không thấy tay'}`;
+      holdFillEl.style.width = `${Math.round((latestOutput?.progress ?? 0) * 100)}%`;
+      return;
     }
+    liveStatusEl.classList.toggle('is-error', latestStatus.state === 'error');
+    liveStatusEl.textContent = latestStatus.state === 'idle' ? 'Camera: Đã tắt' : `Camera: ${latestStatus.message}`;
+    holdFillEl.style.width = '0%';
   };
 
-  // Reset hold progress whenever state changes (e.g. via keyboard 0-9)
+  // Any state change (gesture, reset, debug key) restarts gesture tracking.
   stateMachine.subscribe(() => {
-    gestureStabilizer.reset();
-    latestHoldProgress = 0;
+    gestureController.reset();
   });
+
+  const applyOutput = (out: ControllerOutput, now: number) => {
+    for (const e of out.events) {
+      if (e.kind === 'step') stateMachine.tryAdvance(e.to, now);
+      else stateMachine.tryGestureTheme(now);
+    }
+    stateMachine.setSprinkle(out.sprinkleX);
+    stateMachine.setSpinning(out.spinning);
+  };
 
   const handTracker = new HandTracker({
     videoEl,
     overlayCanvas,
     onLandmarks: (hands) => {
-      const expected = stateMachine.getNextExpectedState();
-      const raw = gestureRecognizer.recognize(hands);
-      const stabilized = gestureStabilizer.update(raw, expected);
-
-      latestGestureLabel = stabilized.label;
-      latestHoldProgress = stabilized.holdProgress;
-      handSprinklePointer = stabilized.sprinklePointer;
-
-      if (stabilized.confirmedState !== null) {
-        stateMachine.tryGestureAdvance(stabilized.confirmedState);
-        gestureStabilizer.reset();
-        latestHoldProgress = 0;
-      }
+      const now = performance.now();
+      const out = gestureController.update(hands, now, {
+        state: stateMachine.getState(),
+        locked: stateMachine.isLocked(now),
+      });
+      applyOutput(out, now);
+      latestOutput = out;
       updateLiveStatusLine();
     },
     onStatusChange: (status) => {
@@ -186,17 +153,13 @@ function bootstrap(): void {
       cameraWidget.classList.toggle('is-hidden', !isRunning);
       cameraToggleBtn.disabled = isLoading;
       cameraToggleBtn.classList.toggle('is-active', isRunning);
-      cameraToggleBtn.textContent = isLoading
-        ? 'Đang mở...'
-        : isRunning
-          ? 'Tắt Cam'
-          : 'Bật Cam';
+      cameraToggleBtn.textContent = isLoading ? 'Đang mở...' : isRunning ? 'Tắt Cam' : 'Bật Cam';
 
       if (!isRunning) {
-        gestureStabilizer.reset();
-        latestGestureLabel = 'Không thấy tay';
-        latestHoldProgress = 0;
-        handSprinklePointer = null;
+        gestureController.reset();
+        latestOutput = null;
+        stateMachine.setSprinkle(null);
+        stateMachine.setSpinning(false);
       }
       updateLiveStatusLine();
     },
@@ -217,37 +180,34 @@ function bootstrap(): void {
     });
   });
 
-  // Optional mouse pointer fallback for testing State 8 when camera is off
-  canvas.addEventListener('pointermove', (e) => {
-    mouseSprinklePointer = {
-      x: e.clientX / Math.max(1, window.innerWidth),
-      y: e.clientY / Math.max(1, window.innerHeight),
-    };
-  });
-  canvas.addEventListener('pointerleave', () => {
-    mouseSprinklePointer = null;
-  });
-
-  // Auto-request webcam on startup (falls back gracefully to keyboard 0-8 on error/denial)
   void handTracker.start();
 
   let lastTime = performance.now();
+  let fps = 60;
   let rafId = 0;
 
   const tick = (now: number) => {
-    const dt = Math.min((now - lastTime) / 1000, 0.1);
+    const dtMs = Math.max(0.001, now - lastTime);
+    const dt = Math.min(dtMs / 1000, 0.1);
     lastTime = now;
+    fps = fps * 0.92 + (1000 / dtMs) * 0.08;
 
     stateMachine.update(dt);
+    renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), stateMachine.getSprinkleX());
 
-    const activePointer =
-      latestStatus.state === 'running' ? handSprinklePointer : mouseSprinklePointer;
-    const emittingSnow = stateMachine.getState() === 8 && activePointer !== null;
-
-    renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), {
-      emitting: emittingSnow,
-      pointer: activePointer,
-    });
+    debugPanel.update(
+      {
+        raw: latestOutput?.raw ?? 'Không thấy tay',
+        handCount: latestStatus.handCount,
+        state: stateMachine.getState(),
+        lockMs: stateMachine.lockRemainingMs(performance.now()),
+        pending: latestOutput?.pending ?? '',
+        progress: latestOutput?.progress ?? 0,
+        metrics: latestOutput?.metrics ?? {},
+        fps,
+      },
+      now
+    );
 
     rafId = requestAnimationFrame(tick);
   };

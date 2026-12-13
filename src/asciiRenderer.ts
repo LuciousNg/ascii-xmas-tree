@@ -1,11 +1,8 @@
-import { Point2D } from './gestureRecognizer';
 import { createAuroraParticles } from './scenes/auroraLayer';
 import { createGiftsParticles } from './scenes/giftsLayer';
 import { createGroundParticles } from './scenes/groundLayer';
 import { createIdleParticles } from './scenes/idleLayer';
 import { createLightsParticles } from './scenes/lightsLayer';
-import { MeteorSystem } from './scenes/meteorsLayer';
-import { createReindeerParticles } from './scenes/reindeerLayer';
 import { SnowSystem } from './scenes/snowSystem';
 import { createTreeParticles } from './scenes/treeLayer';
 import { ColorThemeId, GlyphParticle, SceneProgress } from './types';
@@ -21,31 +18,33 @@ interface ProjectedParticle {
   glow: number;
 }
 
-export interface SprinkleInput {
-  emitting: boolean;
-  pointer: Point2D | null;
-}
-
 const BG_COLOR = '#07090d';
 const FONT_FAMILY = "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace";
 
+// Only the foliage changes with the theme; lights, star and gifts keep their colors.
 const THEME_TREE_COLORS: Record<ColorThemeId, readonly string[]> = {
   0: ['#10b981', '#34d399', '#2dd4bf', '#6ee7b7', '#059669'],
   1: ['#38bdf8', '#7dd3fc', '#bae6fd', '#e0f2fe', '#94a3b8'],
-  2: ['#fbbf24', '#f59e0b', '#fcd34d', '#fde68a', '#d97706'],
+  2: ['#f9a8d4', '#f472b6', '#fbcfe8', '#fce7f3', '#db2777'],
+  3: ['#fbbf24', '#f59e0b', '#fcd34d', '#fde68a', '#d97706'],
+  4: ['#a78bfa', '#c4b5fd', '#8b5cf6', '#ddd6fe', '#7c3aed'],
 };
 
-const THEME_LIGHT_PALETTES: Record<ColorThemeId, readonly string[]> = {
-  0: ['#ff4d6d', '#ffd166', '#38bdf8', '#e879f9', '#fb923c', '#4ade80'],
-  1: ['#e0f2fe', '#7dd3fc', '#a5f3fc', '#c4b5fd', '#ffffff', '#38bdf8'],
-  2: ['#fef08a', '#fbbf24', '#fb923c', '#f87171', '#fde047', '#ffffff'],
-};
+const LIGHT_PALETTE = ['#FF4D6D', '#FFD166', '#4CC9F0', '#B388FF', '#FF9F1C'] as const;
+const STAR_COLOR = '#FFE8A3';
 
-const THEME_STAR_COLORS: Record<ColorThemeId, string> = {
-  0: '#fef08a',
-  1: '#e0f2fe',
-  2: '#fde047',
-};
+// One turn in 20 s normally, one turn in 4 s while the wrist shakes.
+const ROT_SPEED_BASE = (Math.PI * 2) / 20;
+const ROT_SPEED_FAST = (Math.PI * 2) / 4;
+
+// Placeholder for step 7 (real constellation comes in G4): a few linked stars.
+const SKY_PLACEHOLDER: ReadonlyArray<readonly [number, number]> = [
+  [-0.05, 0.02],
+  [-0.025, -0.02],
+  [0, 0.01],
+  [0.025, -0.02],
+  [0.05, 0.02],
+];
 
 function smoothstep(x: number): number {
   const t = Math.max(0, Math.min(1, x));
@@ -65,9 +64,7 @@ export class AsciiRenderer {
   private readonly treeParticles: GlyphParticle[];
   private readonly lightsParticles: GlyphParticle[];
   private readonly giftsParticles: GlyphParticle[];
-  private readonly reindeerParticles: GlyphParticle[];
   private readonly auroraParticles: GlyphParticle[];
-  private readonly meteorSystem: MeteorSystem;
   private readonly snowSystem: SnowSystem;
 
   private readonly activePool: GlyphParticle[] = [];
@@ -91,9 +88,7 @@ export class AsciiRenderer {
     this.treeParticles = createTreeParticles();
     this.lightsParticles = createLightsParticles();
     this.giftsParticles = createGiftsParticles();
-    this.reindeerParticles = createReindeerParticles();
     this.auroraParticles = createAuroraParticles();
-    this.meteorSystem = new MeteorSystem(7);
     this.snowSystem = new SnowSystem(280);
 
     this.handleResize = () => this.resize();
@@ -116,10 +111,10 @@ export class AsciiRenderer {
     dt: number,
     progress: Readonly<SceneProgress>,
     theme: ColorThemeId,
-    sprinkle: SprinkleInput
+    sprinkleX: number | null
   ): void {
     this.elapsed += dt;
-    this.mainRotY += dt * 0.42;
+    this.mainRotY += dt * (ROT_SPEED_BASE + (ROT_SPEED_FAST - ROT_SPEED_BASE) * progress.spin);
     this.groundRotY += dt * 0.16;
 
     this.snowSystem.update(dt, this.elapsed, progress.snowIntensity);
@@ -128,10 +123,8 @@ export class AsciiRenderer {
       this.elapsed,
       this.width,
       this.height,
-      sprinkle.emitting,
-      sprinkle.pointer
+      sprinkleX
     );
-    this.meteorSystem.update(dt, progress.meteors > 0.02);
 
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -172,20 +165,14 @@ export class AsciiRenderer {
     if (progress.tree > 0.01) {
       for (const p of this.treeParticles) this.activePool.push(p);
     }
-    if (progress.lights > 0.01 || progress.sparseLights > 0.01) {
+    if (progress.lights > 0.01 || progress.ornaments > 0.01) {
       for (const p of this.lightsParticles) this.activePool.push(p);
     }
     if (progress.gifts > 0.01) {
       for (const p of this.giftsParticles) this.activePool.push(p);
     }
-    if (progress.reindeer > 0.01) {
-      for (const p of this.reindeerParticles) this.activePool.push(p);
-    }
     if (progress.aurora > 0.01) {
       for (const p of this.auroraParticles) this.activePool.push(p);
-    }
-    if (progress.meteors > 0.01) {
-      this.meteorSystem.appendParticles(this.activePool, smoothstep(progress.meteors));
     }
     this.snowSystem.appendActive(this.activePool, progress.snowIntensity);
 
@@ -198,8 +185,6 @@ export class AsciiRenderer {
     const sinTilt = Math.sin(tiltX);
 
     const treePalette = THEME_TREE_COLORS[theme];
-    const lightPalette = THEME_LIGHT_PALETTES[theme];
-    const starColor = THEME_STAR_COLORS[theme];
 
     this.projectedPool.length = 0;
 
@@ -236,41 +221,35 @@ export class AsciiRenderer {
           color = treePalette[i % treePalette.length];
         }
       } else if (p.group === 'star') {
-        const starReveal = Math.max(0, Math.min(1, (progress.tree - 0.68) / 0.32));
+        const starReveal = smoothstep(progress.star);
         if (starReveal <= 0.01) continue;
-        // One-shot flash burst when ornaments reach the top in State 3, then steady normal light
+        // One flash when the star appears (step 3), then steady light
         const flash = progress.starFlash;
         size *= starReveal * (1 + flash * 0.72);
         alpha *= starReveal * Math.min(1, 0.88 + flash * 0.2);
         glow = Math.min(1, 0.5 + flash * 0.5);
-        color = flash > 0.25 ? '#ffffff' : starColor;
+        color = flash > 0.25 ? '#ffffff' : STAR_COLOR;
       } else if (p.group === 'lights') {
         const t = p.t ?? 0;
         const isSparseOrnament = (p.paletteIndex ?? 0) === 0 || (p.paletteIndex ?? 0) === 3;
-        const sparseLevel = isSparseOrnament ? progress.sparseLights * 0.78 : 0;
+        const sparseLevel = isSparseOrnament ? progress.ornaments * 0.78 : 0;
+        // Lights switch on from the star downward (t = 1 at the top)
         const climbLevel =
-          progress.lights > 0.01 ? smoothstep((progress.lights - t * 0.78) / 0.22) : 0;
+          progress.lights > 0.01 ? smoothstep((progress.lights - (1 - t) * 0.78) / 0.22) : 0;
         const l = Math.max(sparseLevel, climbLevel);
         if (l <= 0.02) continue;
 
-        const baseTwinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.5 + p.phase));
-        const waveChase = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(this.elapsed * 7.2 - t * 10));
-        const twinkle = baseTwinkle * (1 - progress.meteors) + waveChase * progress.meteors;
+        const twinkle = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(this.elapsed * 4.5 + p.phase));
 
         alpha *= l * twinkle;
         size *= (0.72 + 0.28 * l) * (0.85 + 0.28 * twinkle);
         glow *= l * twinkle;
-        color = lightPalette[(p.paletteIndex ?? 0) % lightPalette.length];
+        color = LIGHT_PALETTE[(p.paletteIndex ?? 0) % LIGHT_PALETTE.length];
       } else if (p.group === 'gifts') {
         const g = smoothstep(progress.gifts);
         y -= (1 - g) * 20;
         alpha *= g;
         size *= 0.65 + 0.35 * g;
-      } else if (p.group === 'reindeer') {
-        const r = smoothstep(progress.reindeer);
-        y += Math.sin(this.elapsed * 2.2 + p.phase * 0.2) * 1.2 - (1 - r) * 16;
-        alpha *= r;
-        size *= 0.72 + 0.28 * r;
       } else if (p.group === 'aurora') {
         const a = smoothstep(progress.aurora);
         y += Math.sin(this.elapsed * 1.9 + p.phase) * 16;
@@ -284,7 +263,7 @@ export class AsciiRenderer {
 
       let rx = x;
       let rz1 = z;
-      if (p.group !== 'meteors' && p.group !== 'aurora') {
+      if (p.group !== 'aurora') {
         const rotY =
           p.group === 'ground'
             ? this.groundRotY
@@ -352,8 +331,32 @@ export class AsciiRenderer {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
-    // Render finger-tracked delicate snow in screen space on top
+    if (progress.sky > 0.01) this.renderSkyPlaceholder(progress.sky);
+
+    // Sprinkled snow in screen space on top
     this.snowSystem.renderFingerSnow(ctx, this.elapsed, this.height);
+  }
+
+  private renderSkyPlaceholder(level: number): void {
+    const ctx = this.ctx;
+    const cx = this.width * 0.32;
+    const cy = this.height * 0.2;
+    const pts = SKY_PLACEHOLDER.map(([dx, dy]) => [cx + dx * this.width, cy + dy * this.width] as const);
+    const a = smoothstep(level);
+    ctx.save();
+    ctx.globalAlpha = 0.5 * a;
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 12px ${FONT_FAMILY}`;
+    for (const [x, y] of pts) ctx.fillText('*', x, y);
+    ctx.restore();
   }
 
   public destroy(): void {

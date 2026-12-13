@@ -1,0 +1,55 @@
+/**
+ * Gesture thresholds. Starting values, not yet measured on real cameras.
+ * Distances marked "Palm" are in palm units (wrist to middle-finger knuckle),
+ * values marked "Y" are fractions of the camera frame height (0 = top).
+ * The debug panel (key D) edits this object live.
+ */
+export const GESTURE_CONFIG = {
+  // Shared timing
+  holdMs: 500,
+  missGraceMs: 150,
+  stepCooldownMs: 1000,
+  poseGraceMs: 200,
+
+  // Finger shape
+  extendRatio: 1.1,
+  extendMinPalm: 0.5,
+  pinchMaxPalm: 0.35,
+  victorySpreadPalm: 0.24,
+
+  // Steps 2 and 4: index fingertip draws a full circle
+  circleWindowMs: 1500,
+  circleTurns: 1,
+  circleMinRadiusPalm: 0.2,
+
+  // Step 5: two open hands at chest height
+  chestWristMinY: 0.4,
+  chestWristMaxY: 0.85,
+
+  // Step 6: two open hands raised high and apart
+  highWristMaxY: 0.35,
+  highSpreadPalm: 3,
+
+  // Step 7: two-hand heart
+  heartTipMaxPalm: 0.6,
+  heartIndexAboveThumbPalm: 0.25,
+  heartLossGraceMs: 500,
+  heartMinSeenMs: 300,
+
+  // Extra: V sign
+  victoryRearmMs: 300,
+
+  // Extra: sprinkle snow
+  sprinkleHoldMs: 300,
+  sprinkleWristMaxY: 0.5,
+  sprinkleDownMin: 0.35,
+
+  // Extra: shake wrist to spin the tree
+  spinWindowMs: 2000,
+  spinReversals: 3,
+  spinAmplitudePalm: 0.3,
+  spinUpMin: 0.35,
+  spinReleaseMs: 700,
+};
+
+export type GestureConfig = typeof GESTURE_CONFIG;

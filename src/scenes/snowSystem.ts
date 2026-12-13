@@ -1,7 +1,7 @@
 import { GlyphParticle } from '../types';
 
 const SNOW_CHARS = ['*', '.', '+', 'o', '*'] as const;
-const FINGER_SNOW_CHARS = ['·', '.', '*', '+', '✧'] as const;
+const FINGER_SNOW_CHARS = ['.', '.', '*', '+', '*'] as const;
 const FINGER_SNOW_COLORS = ['#f8fafc', '#e0f2fe', '#bae6fd', '#fef9c3'] as const;
 const FONT_FAMILY = "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace";
 
@@ -84,33 +84,31 @@ export class SnowSystem {
   }
 
   /**
-   * Emits soft sparkle snow particles at the finger screen position while active,
-   * and updates all existing particles until they fade out or hit the bottom.
+   * While sprinkling, emits sparkle snow from the top edge of the screen at the hand's
+   * horizontal position. Existing flakes keep falling until they leave the screen.
    */
   public updateFingerSnow(
     dt: number,
     elapsed: number,
     width: number,
     height: number,
-    emitting: boolean,
-    pointerNorm: { x: number; y: number } | null
+    pointerX: number | null
   ): void {
-    if (emitting && pointerNorm) {
+    if (pointerX !== null) {
       this.spawnAccumulator += dt * 42; // ~42 delicate particles/sec
-      const px = pointerNorm.x * width;
-      const py = pointerNorm.y * height;
+      const px = pointerX * width;
 
-      while (this.spawnAccumulator >= 1 && this.fingerFlakes.length < 220) {
+      while (this.spawnAccumulator >= 1 && this.fingerFlakes.length < 400) {
         this.spawnAccumulator -= 1;
         const idx = Math.floor(Math.random() * FINGER_SNOW_CHARS.length);
         const colorIdx = Math.floor(Math.random() * FINGER_SNOW_COLORS.length);
         this.fingerFlakes.push({
-          x: px + (Math.random() - 0.5) * 26,
-          y: py + (Math.random() - 0.5) * 14,
-          vx: (Math.random() - 0.5) * 24,
-          vy: 42 + Math.random() * 58,
+          x: px + (Math.random() - 0.5) * 60,
+          y: -10 - Math.random() * 20,
+          vx: (Math.random() - 0.5) * 16,
+          vy: 70 + Math.random() * 60,
           life: 0,
-          maxLife: 2.2 + Math.random() * 1.4,
+          maxLife: 12,
           size: 8.5 + Math.random() * 3.5,
           char: FINGER_SNOW_CHARS[idx],
           color: FINGER_SNOW_COLORS[colorIdx],
