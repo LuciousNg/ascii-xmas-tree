@@ -4,6 +4,7 @@ import {
   describeHands,
   diagnosePinch,
   diagnoseHorns,
+  diagnoseTwoOpen,
   Diagnosis,
   dist2D,
   findOpenPlusPointing,
@@ -16,7 +17,7 @@ import {
   isPinch,
   isSpinPose,
   isSprinklePose,
-  isTwoOpenAtChest,
+  isTwoOpenHands,
   isVictory,
   palmSize,
   Point2D,
@@ -233,10 +234,8 @@ export class GestureController {
         break;
       }
       case 5: {
-        if (hands.length === 2) {
-          out.metrics['Cổ tay Y'] = `${f2(hands[0][0].y)} / ${f2(hands[1][0].y)}`;
-        }
-        this.staticStep(t, to, hands.length === 2 && isTwoOpenAtChest(hands[0], hands[1], cfg), out);
+        showDiagnosis(out, diagnoseTwoOpen(hands, cfg));
+        this.staticStep(t, to, hands.length === 2 && isTwoOpenHands(hands[0], hands[1], cfg), out);
         break;
       }
       case 6: {

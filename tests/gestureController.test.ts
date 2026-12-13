@@ -5,8 +5,10 @@ import { StateMachine } from '../src/stateMachine';
 import { StateId } from '../src/types';
 import {
   cuppedUp,
+  fist,
   heartPair,
   horns,
+  jitter,
   makeHand,
   openHand,
   pinchHand,
@@ -167,8 +169,42 @@ describe('step 4: rotating index', () => {
 describe('steps 5 and 6', () => {
   const chest = still(openHand({ x: 0.3, y: 0.65, scale: 0.1 }), openHand({ x: 0.7, y: 0.65, scale: 0.1, mirror: true }));
 
-  it('step 5 at chest height', () => {
-    expect(new Harness(4).run(chest, 600).sm.getState()).toBe(5);
+  it('step 5: two open hands held 0.5 s, not before', () => {
+    const h = new Harness(4).run(chest, 450);
+    expect(h.sm.getState()).toBe(4);
+    h.run(chest, 150);
+    expect(h.sm.getState()).toBe(5);
+  });
+
+  it.each([
+    [0.06, 0.25],
+    [0.24, 0.25],
+  ])('step 5 at scale %f with small noise', (scale, y) => {
+    const frame: Frame = (t) => {
+      const seed = Math.round(t) + 1;
+      return [
+        jitter(openHand({ x: 0.25, y: y + scale * 2, scale }), 0.05, seed, scale),
+        jitter(openHand({ x: 0.75, y: y + scale * 2, scale, mirror: true }), 0.05, seed + 7, scale),
+      ];
+    };
+    expect(new Harness(4).run(frame, 600).sm.getState()).toBe(5);
+  });
+
+  it.each([
+    ['only one hand', still(openHand())],
+    ['hands overlapping', still(openHand({ x: 0.5, y: 0.6 }), openHand({ x: 0.52, y: 0.62, mirror: true }))],
+    ['one fist', still(openHand({ x: 0.3 }), fist({ x: 0.7, mirror: true }))],
+  ])('step 5 fails: %s', (_name, frame) => {
+    expect(new Harness(4).run(frame, 2000).sm.getState()).toBe(4);
+  });
+
+  it('debug lists hands, openness, distance and failing conditions while waiting for step 5', () => {
+    const h = new Harness(4).run(still(openHand({ x: 0.3 }), fist({ x: 0.7, mirror: true })), 100);
+    expect(h.last.metrics['Số tay']).toBe('2');
+    expect(h.last.metrics['Tay 1: xòe']).toBe('có');
+    expect(h.last.metrics['Tay 2: xòe']).toBe('không');
+    expect(h.last.metrics['Khoảng cách tâm hai bàn tay (lần cỡ tay)']).toBeDefined();
+    expect(h.last.metrics['Không đạt']).toContain('Tay 2 chưa xòe');
   });
 
   it('horns does not count as step 5', () => {
@@ -200,6 +236,58 @@ describe('steps 5 and 6', () => {
     const h = new Harness(5).run(still(victory()), 100);
     expect(h.last.metrics['Tay 1: ngón']).toBe('cái co, trỏ duỗi, giữa duỗi, áp út co, út co');
     expect(h.last.metrics['Không đạt']).toContain('ngón út chưa duỗi');
+  });
+});
+
+describe('step 4 at different hand sizes, with noise', () => {
+  it.each([0.06, 0.24])('a full index circle confirms (scale %f)', (scale) => {
+    const frame: Frame = (t) => {
+      const a = (2 * Math.PI * t) / 1200;
+      const r = scale * 0.5;
+      const hand = pointing({ x: 0.5 + r * Math.cos(a), y: 0.7 + r * Math.sin(a), scale });
+      return [jitter(hand, 0.03, Math.round(t) + 1, scale)];
+    };
+    expect(new Harness(3).run(frame, 1600).sm.getState()).toBe(4);
+  });
+
+  it.each([0.06, 0.24])('a raised but still index with noise does not confirm (scale %f)', (scale) => {
+    const frame: Frame = (t) => [jitter(pointing({ y: 0.7, scale }), 0.03, Math.round(t) + 1, scale)];
+    expect(new Harness(3).run(frame, 3000).sm.getState()).toBe(3);
+  });
+});
+
+describe('order: after 3 only 4, after 4 only 5', () => {
+  const twoOpen = still(openHand({ x: 0.3 }), openHand({ x: 0.7, mirror: true }));
+  const circle: Frame = (t) => {
+    const a = (2 * Math.PI * t) / 1200;
+    return [pointing({ x: 0.6 + 0.06 * Math.cos(a), y: 0.5 + 0.06 * Math.sin(a) })];
+  };
+
+  it('at step 3, step 5 and 6 gestures do nothing', () => {
+    const h = new Harness(3);
+    h.run(twoOpen, 1500).run(still(horns()), 1500).run(still(pinchHand()), 1500);
+    expect(h.sm.getState()).toBe(3);
+    h.run(circle, 1600);
+    expect(h.sm.getState()).toBe(4);
+  });
+
+  it('at step 4, circling and horns do nothing; two open hands give step 5', () => {
+    const h = new Harness(4);
+    h.run(circle, 3000).run(still(horns()), 1500);
+    expect(h.sm.getState()).toBe(4);
+    h.run(twoOpen, 600);
+    expect(h.sm.getState()).toBe(5);
+  });
+
+  it('full run 3 -> 4 -> 5 -> 6 with the 1 s lock between steps', () => {
+    const h = new Harness(3);
+    h.run(circle, 1600);
+    h.run(twoOpen, 1700);
+    h.run(still(horns()), 1700);
+    expect(h.stepTimes.map((s) => s.to)).toEqual([4, 5, 6]);
+    for (let i = 1; i < h.stepTimes.length; i++) {
+      expect(h.stepTimes[i].t - h.stepTimes[i - 1].t).toBeGreaterThanOrEqual(1000);
+    }
   });
 });
 

@@ -22,9 +22,9 @@ export const GESTURE_CONFIG = {
   circleTurns: 1,
   circleMinRadiusPalm: 0.2,
 
-  // Step 5: two open hands at chest height
-  chestWristMinY: 0.4,
-  chestWristMaxY: 0.85,
+  // Step 5: two open hands, any height, not overlapping. Overlap = shared area of the two
+  // hands' bounding boxes divided by the smaller box (0 = apart, 1 = one fully covers the other).
+  handOverlapMax: 0.3,
 
   // Step 6: horns (index and pinky extended, middle and ring folded; thumb ignored).
   // Middle and ring count as folded when wrist-to-tip < wrist-to-middle-joint times this.

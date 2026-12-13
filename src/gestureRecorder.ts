@@ -3,6 +3,9 @@ import {
   analyzeHand,
   diagnosePinch,
   diagnoseHorns,
+  diagnoseTwoOpen,
+  handGapPalm,
+  handOverlap,
   Hand,
   isHeart,
   isHorns,
@@ -11,7 +14,7 @@ import {
   isPinch,
   isSpinPose,
   isSprinklePose,
-  isTwoOpenAtChest,
+  isTwoOpenHands,
   isVictory,
 } from './gestureRecognizer';
 
@@ -53,9 +56,12 @@ export interface RecordedFrame {
   hands: RecordedHand[];
   twoHands: {
     heart: boolean;
-    openAtChest: boolean;
+    twoOpen: boolean;
+    overlap: number;
+    gapPalm: number;
   } | null;
   pinchFailures: string[];
+  twoOpenFailures: string[];
   hornsFailures: string[];
 }
 
@@ -102,7 +108,9 @@ export function snapshotFrame(hands: readonly Hand[], t: number, cfg: GestureCon
     hands.length >= 2
       ? {
           heart: isHeart(hands[0], hands[1], cfg),
-          openAtChest: isTwoOpenAtChest(hands[0], hands[1], cfg),
+          twoOpen: isTwoOpenHands(hands[0], hands[1], cfg),
+          overlap: r4(handOverlap(hands[0], hands[1])),
+          gapPalm: r4(handGapPalm(hands[0], hands[1])),
         }
       : null;
 
@@ -112,6 +120,7 @@ export function snapshotFrame(hands: readonly Hand[], t: number, cfg: GestureCon
     hands: recorded,
     twoHands,
     pinchFailures: diagnosePinch(hands, cfg).failures,
+    twoOpenFailures: diagnoseTwoOpen(hands, cfg).failures,
     hornsFailures: diagnoseHorns(hands, cfg).failures,
   };
 }

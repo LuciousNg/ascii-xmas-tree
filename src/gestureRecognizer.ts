@@ -158,11 +158,43 @@ export function isHeart(a: Hand, b: Hand, cfg: GestureConfig = GESTURE_CONFIG): 
   );
 }
 
-export function isTwoOpenAtChest(a: Hand, b: Hand, cfg: GestureConfig = GESTURE_CONFIG): boolean {
-  const fa = analyzeHand(a, cfg);
-  const fb = analyzeHand(b, cfg);
-  const inBand = (y: number) => y >= cfg.chestWristMinY && y <= cfg.chestWristMaxY;
-  return isOpenHand(fa, cfg) && isOpenHand(fb, cfg) && inBand(fa.wrist.y) && inBand(fb.wrist.y);
+function boundingBox(lm: Hand): { minX: number; maxX: number; minY: number; maxY: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of lm) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+/** Shared bounding-box area divided by the smaller box: 0 = apart, 1 = one hand covers the other. */
+export function handOverlap(a: Hand, b: Hand): number {
+  const ba = boundingBox(a);
+  const bb = boundingBox(b);
+  const w = Math.min(ba.maxX, bb.maxX) - Math.max(ba.minX, bb.minX);
+  const h = Math.min(ba.maxY, bb.maxY) - Math.max(ba.minY, bb.minY);
+  if (w <= 0 || h <= 0) return 0;
+  const area = (box: typeof ba) => Math.max(1e-9, (box.maxX - box.minX) * (box.maxY - box.minY));
+  return (w * h) / Math.min(area(ba), area(bb));
+}
+
+/** Distance between the two palm centers (point 9), in palm units. */
+export function handGapPalm(a: Hand, b: Hand): number {
+  return dist2D(a[9], b[9]) / ((palmSize(a) + palmSize(b)) / 2);
+}
+
+/** Step 5: both hands open and not overlapping. No height requirement. */
+export function isTwoOpenHands(a: Hand, b: Hand, cfg: GestureConfig = GESTURE_CONFIG): boolean {
+  return (
+    isOpenHand(analyzeHand(a, cfg), cfg) &&
+    isOpenHand(analyzeHand(b, cfg), cfg) &&
+    handOverlap(a, b) <= cfg.handOverlapMax
+  );
 }
 
 /** Index of the pointing hand when one hand is open and the other points, else -1. */
@@ -251,6 +283,34 @@ export function diagnosePinch(hands: readonly Hand[], cfg: GestureConfig = GESTU
   return { ok, failures: ok ? [] : failures, info };
 }
 
+/** Step 5. Same conditions as isTwoOpenHands, spelled out one by one. */
+export function diagnoseTwoOpen(hands: readonly Hand[], cfg: GestureConfig = GESTURE_CONFIG): Diagnosis {
+  const info: Record<string, string> = { 'Số tay': String(hands.length) };
+  const failures: string[] = [];
+  if (hands.length !== 2) failures.push(`cần đúng 2 tay, đang thấy ${hands.length}`);
+
+  hands.slice(0, 2).forEach((h, i) => {
+    const f = analyzeHand(h, cfg);
+    const tag = `Tay ${i + 1}`;
+    const openFails = openHandFailures(f, cfg);
+    info[`${tag}: xòe`] = openFails.length === 0 ? 'có' : 'không';
+    info[`${tag}: ngón`] = fingerSummary(f);
+    const off = outOfFrame(h);
+    if (off) info[`${tag}: ngoài khung`] = off;
+    for (const msg of openFails) failures.push(`${tag} chưa xòe: ${msg}`);
+  });
+
+  if (hands.length >= 2) {
+    const overlap = handOverlap(hands[0], hands[1]);
+    info['Khoảng cách tâm hai bàn tay (lần cỡ tay)'] = f2(handGapPalm(hands[0], hands[1]));
+    info['Hai tay chồng nhau'] = `${Math.round(overlap * 100)}% (tối đa ${Math.round(cfg.handOverlapMax * 100)}%)`;
+    if (overlap > cfg.handOverlapMax) {
+      failures.push(`hai tay chồng nhau ${Math.round(overlap * 100)}%, tối đa ${Math.round(cfg.handOverlapMax * 100)}%`);
+    }
+  }
+  return { ok: failures.length === 0, failures, info };
+}
+
 /** Step 6. Any visible hand making horns; lists what each hand is missing. */
 export function diagnoseHorns(hands: readonly Hand[], cfg: GestureConfig = GESTURE_CONFIG): Diagnosis {
   const info: Record<string, string> = { 'Số tay': String(hands.length) };
@@ -292,7 +352,7 @@ export function describeHands(hands: readonly Hand[], cfg: GestureConfig = GESTU
   if (hands.length >= 2) {
     const [a, b] = hands;
     if (isHeart(a, b, cfg)) return 'Hai tay: trái tim';
-    if (isTwoOpenAtChest(a, b, cfg)) return 'Hai tay: xòe ngang ngực';
+    if (isTwoOpenHands(a, b, cfg)) return 'Hai tay: xòe';
     if (findOpenPlusPointing(hands, cfg) >= 0) return 'Một tay xòe, một tay giơ ngón trỏ';
     return `Tay 1: ${singleHandName(a, cfg)} | Tay 2: ${singleHandName(b, cfg)}`;
   }

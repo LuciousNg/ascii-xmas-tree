@@ -10,7 +10,8 @@ import {
   isPinch,
   isSpinPose,
   isSprinklePose,
-  isTwoOpenAtChest,
+  handOverlap,
+  isTwoOpenHands,
   isVictory,
   Landmark,
 } from '../src/gestureRecognizer';
@@ -193,20 +194,8 @@ describe('two-hand poses', () => {
     expect(isHeart(a, b)).toBe(false);
   });
 
-  it('two open hands at chest height', () => {
-    const a = openHand({ x: 0.3, y: 0.65, scale: 0.1 });
-    const b = openHand({ x: 0.7, y: 0.65, scale: 0.1, mirror: true });
-    expect(isTwoOpenAtChest(a, b)).toBe(true);
-  });
-
-  it('two horns hands are not step 5', () => {
-    expect(isTwoOpenAtChest(horns({ x: 0.3, y: 0.65 }), horns({ x: 0.7, y: 0.65, mirror: true }))).toBe(false);
-  });
-
-  it('chest band rejects hands too low', () => {
-    const a = openHand({ x: 0.3, y: 0.92 });
-    const b = openHand({ x: 0.7, y: 0.92, mirror: true });
-    expect(isTwoOpenAtChest(a, b)).toBe(false);
+  it('one open + one pointing is handled below; horns pair is not step 5', () => {
+    expect(isTwoOpenHands(horns({ x: 0.3, y: 0.65 }), horns({ x: 0.7, y: 0.65, mirror: true }))).toBe(false);
   });
 
   it('one open + one pointing, in either order', () => {
@@ -216,6 +205,53 @@ describe('two-hand poses', () => {
     expect(findOpenPlusPointing([p, o])).toBe(0);
     expect(findOpenPlusPointing([o, o])).toBe(-1);
     expect(findOpenPlusPointing([o])).toBe(-1);
+  });
+});
+
+describe('step 5: two open hands, not overlapping, any height', () => {
+  const pair = (scale: number, y: number, dx = 0.25) => [
+    openHand({ x: 0.5 - dx, y, scale }),
+    openHand({ x: 0.5 + dx, y, scale, mirror: true }),
+  ];
+
+  it.each([
+    [0.06, 0.75],
+    [0.12, 0.75],
+    [0.24, 0.75],
+  ])('passes at scale %f', (scale, y) => {
+    const [a, b] = pair(scale, y);
+    expect(isTwoOpenHands(a, b)).toBe(true);
+  });
+
+  it.each([0.06, 0.24])('passes with small noise (scale %f)', (scale) => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const [a, b] = pair(scale, 0.75);
+      expect(isTwoOpenHands(jitter(a, 0.05, seed, scale), jitter(b, 0.05, seed + 100, scale))).toBe(true);
+    }
+  });
+
+  it.each([0.35, 0.6, 0.95])('has no height requirement (wrists at y = %f)', (y) => {
+    const [a, b] = pair(0.1, y);
+    expect(isTwoOpenHands(a, b)).toBe(true);
+  });
+
+  it('hands close side by side still pass', () => {
+    const [a, b] = pair(0.1, 0.7, 0.08);
+    expect(handOverlap(a, b)).toBeLessThan(0.3);
+    expect(isTwoOpenHands(a, b)).toBe(true);
+  });
+
+  it.each([0, 0.02, 0.04])('overlapping hands fail (offset %f)', (dx) => {
+    const [a, b] = pair(0.12, 0.7, dx);
+    expect(handOverlap(a, b)).toBeGreaterThan(0.3);
+    expect(isTwoOpenHands(a, b)).toBe(false);
+  });
+
+  it.each([0.06, 0.24])('one fist fails (scale %f)', (scale) => {
+    const a = openHand({ x: 0.25, y: 0.75, scale });
+    const b = fist({ x: 0.75, y: 0.75, scale, mirror: true });
+    expect(isTwoOpenHands(a, b)).toBe(false);
+    expect(isTwoOpenHands(b, a)).toBe(false);
   });
 });
 

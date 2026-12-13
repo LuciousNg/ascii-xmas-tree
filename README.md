@@ -13,8 +13,8 @@ Làm theo thứ tự:
 | 1 | Xòe 1 bàn tay | Giọt nước rơi, mầm cây mọc |
 | 2 | Một tay xòe, tay kia xoay ngón trỏ | Mầm lớn thành cây thông |
 | 3 | Chụm ngón cái và trỏ, hoặc ký hiệu "thích" | Ngôi sao trên đỉnh |
-| 4 | Xoay ngón trỏ | Dây đèn quấn quanh cây |
-| 5 | Xòe 2 bàn tay | Hộp quà |
+| 4 | Giơ một ngón trỏ và xoay đủ một vòng (chỉ giơ thì không tính) | Dây đèn quấn quanh cây |
+| 5 | Xòe cả 2 bàn tay, không chồng lên nhau, cao thấp tùy ý | Hộp quà |
 | 6 | Giơ ngón trỏ và ngón út (hình sừng) | Cực quang |
 | 7 | Hai tay tạo hình trái tim | Một bất ngờ trên bầu trời |
 

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeHand, diagnoseHorns, diagnosePinch, isHorns, isPinch, Landmark, outOfFrame } from '../src/gestureRecognizer';
+import {
+  analyzeHand,
+  diagnoseHorns,
+  diagnosePinch,
+  diagnoseTwoOpen,
+  isHorns,
+  isPinch,
+  isTwoOpenHands,
+  Landmark,
+  outOfFrame,
+} from '../src/gestureRecognizer';
 import { GestureRecorder, RECORD_DURATION_MS } from '../src/gestureRecorder';
 import { fist, horns, openHand, pinchHand, pointing, victory } from './handFixtures';
 
@@ -32,6 +42,29 @@ describe('diagnoseHorns', () => {
 
   it('shows finger states', () => {
     expect(diagnoseHorns([horns()]).info['Tay 1: ngón']).toBe('cái co, trỏ duỗi, giữa co, áp út co, út duỗi');
+  });
+});
+
+describe('diagnoseTwoOpen', () => {
+  const cases: Array<[string, Landmark[][]]> = [
+    ['ok', [openHand({ x: 0.3 }), openHand({ x: 0.7, mirror: true })]],
+    ['one hand', [openHand()]],
+    ['overlap', [openHand({ x: 0.5 }), openHand({ x: 0.51, mirror: true })]],
+    ['one fist', [openHand({ x: 0.3 }), fist({ x: 0.7 })]],
+    ['none', []],
+  ];
+
+  it.each(cases)('agrees with isTwoOpenHands: %s', (_name, hands) => {
+    const expected = hands.length === 2 && isTwoOpenHands(hands[0], hands[1]);
+    const d = diagnoseTwoOpen(hands);
+    expect(d.ok).toBe(expected);
+    expect(d.failures.length === 0).toBe(expected);
+  });
+
+  it('names the failing condition', () => {
+    expect(diagnoseTwoOpen([openHand()]).failures[0]).toContain('cần đúng 2 tay');
+    const overlap = diagnoseTwoOpen([openHand({ x: 0.5 }), openHand({ x: 0.51 })]).failures;
+    expect(overlap.some((f) => f.startsWith('hai tay chồng nhau'))).toBe(true);
   });
 });
 

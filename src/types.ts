@@ -37,7 +37,7 @@ export const STATES_META: readonly StateMeta[] = [
   },
   { id: 3, name: 'Ngôi sao', gesture: 'Chụm ngón cái và ngón trỏ', description: 'Ngôi sao hiện trên đỉnh' },
   { id: 4, name: 'Dây đèn', gesture: 'Giơ ngón trỏ và xoay đủ 1 vòng', description: 'Dây đèn quấn quanh cây' },
-  { id: 5, name: 'Hộp quà', gesture: 'Xòe 2 tay ngang ngực', description: 'Hộp quà quanh gốc cây' },
+  { id: 5, name: 'Hộp quà', gesture: 'Xòe cả 2 bàn tay, không chồng lên nhau', description: 'Hộp quà quanh gốc cây' },
   {
     id: 6,
     name: 'Cực quang',
