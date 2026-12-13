@@ -9,6 +9,11 @@ export interface DebugInfo {
   progress: number;
   metrics: Record<string, string>;
   fps: number;
+  /** Tree particles drawn now, generated, and the floor of the automatic quality. */
+  treeParticles: number;
+  treeParticlesMax: number;
+  treeParticlesFloor: number;
+  frameMs: number;
 }
 
 const REFRESH_MS = 100;
@@ -74,7 +79,8 @@ export class DebugPanel {
     this.lastRender = nowMs;
 
     const lines = [
-      `FPS: ${info.fps.toFixed(0)}`,
+      `FPS: ${info.fps.toFixed(0)} (${info.frameMs.toFixed(1)} ms/khung)`,
+      `Hạt cây: ${info.treeParticles}/${info.treeParticlesMax} (sàn ${info.treeParticlesFloor})`,
       `Bước hiện tại: ${info.state}`,
       `Còn khóa: ${Math.ceil(info.lockMs)} ms`,
       `Số tay: ${info.handCount}`,

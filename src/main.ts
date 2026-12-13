@@ -378,6 +378,7 @@ function bootstrap(): void {
     stateMachine.update(dt);
     renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), stateMachine.getSprinkleX());
 
+    const sceneStats = renderer.getStats();
     debugPanel.update(
       {
         raw: latestOutput?.raw ?? 'Không thấy tay',
@@ -388,6 +389,10 @@ function bootstrap(): void {
         progress: latestOutput?.progress ?? 0,
         metrics: latestOutput?.metrics ?? {},
         fps,
+        treeParticles: sceneStats.treeParticles,
+        treeParticlesMax: sceneStats.treeParticlesMax,
+        treeParticlesFloor: sceneStats.treeParticlesFloor,
+        frameMs: sceneStats.frameMs,
       },
       now
     );

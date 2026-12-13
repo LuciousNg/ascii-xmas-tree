@@ -8,14 +8,18 @@ export type ColorThemeId = 0 | 1 | 2 | 3 | 4;
 export interface ColorThemeMeta {
   id: ColorThemeId;
   name: string;
+  /** Foliage color deep inside the tree, near the trunk. */
+  inner: string;
+  /** Foliage color at the branch tips. */
+  outer: string;
 }
 
 export const COLOR_THEMES: readonly ColorThemeMeta[] = [
-  { id: 0, name: 'Xanh lá' },
-  { id: 1, name: 'Xanh băng' },
-  { id: 2, name: 'Hồng phấn' },
-  { id: 3, name: 'Vàng kim' },
-  { id: 4, name: 'Tím' },
+  { id: 0, name: 'Xanh lá', inner: '#0B3D2E', outer: '#7CE0A3' },
+  { id: 1, name: 'Xanh băng', inner: '#0B2B40', outer: '#8ED8F8' },
+  { id: 2, name: 'Hồng phấn', inner: '#40112C', outer: '#F7A6D2' },
+  { id: 3, name: 'Vàng kim', inner: '#3D2A08', outer: '#F5D27C' },
+  { id: 4, name: 'Tím', inner: '#25103F', outer: '#C6A6F7' },
 ] as const;
 
 export interface StateMeta {
@@ -35,7 +39,8 @@ export const STATES_META: readonly StateMeta[] = [
   { id: 7, name: 'Bất ngờ' },
 ] as const;
 
-export type ParticleGroup = 'idle' | 'ground' | 'tree' | 'star' | 'lights' | 'gifts' | 'aurora' | 'snow';
+/** Placeholder layers for steps 4-6 (G4 replaces them). */
+export type ParticleGroup = 'lights' | 'gifts' | 'aurora';
 
 export interface GlyphParticle {
   x: number;
@@ -55,10 +60,14 @@ export interface GlyphParticle {
 }
 
 export interface SceneProgress {
-  idle: number;
+  /** Ground, grass and sprout presence: fades in at step 1, out on reset. */
   ground: number;
+  /** Step 1 timeline, 0 to 1 over SPROUT_SECONDS (drop, ripples, ground, sprout). */
+  sprout: number;
+  /** Tree presence: fades in at step 2, out on reset. */
   tree: number;
-  ornaments: number;
+  /** Step 2 timeline, 0 to 1 over GROWTH_SECONDS (spiral sweep, then the baubles). */
+  growth: number;
   star: number;
   starFlash: number;
   lights: number;

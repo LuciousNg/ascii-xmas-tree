@@ -1,16 +1,34 @@
-import { GlyphParticle } from '../types';
+import { mulberry32 } from './random';
 
-const SNOW_CHARS = ['*', '.', '+', 'o', '*'] as const;
 const FINGER_SNOW_CHARS = ['.', '.', '*', '+', '*'] as const;
 const FINGER_SNOW_COLORS = ['#f8fafc', '#e0f2fe', '#bae6fd', '#fef9c3'] as const;
 const FONT_FAMILY = "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace";
 
-interface SnowFlake extends GlyphParticle {
-  speedY: number;
-  swayAmp: number;
-  swaySpeed: number;
-  originX: number;
-  originZ: number;
+/** Three depths of falling snow: far is small, slow and faint; near is larger and faster. */
+export interface SnowLayerSpec {
+  count: number;
+  /** Fall speed in viewport heights per second. */
+  speed: number;
+  /** Glyph size in px at a 720 px tall window. */
+  size: number;
+  alpha: number;
+  char: string;
+}
+
+export const SNOW_LAYERS: readonly SnowLayerSpec[] = [
+  { count: 80, speed: 0.022, size: 6, alpha: 0.3, char: '.' },
+  { count: 50, speed: 0.045, size: 9, alpha: 0.5, char: '.' },
+  { count: 18, speed: 0.085, size: 11, alpha: 0.7, char: '*' },
+];
+
+export interface Flake {
+  layer: number;
+  /** Viewport fractions, y from the top. */
+  x: number;
+  y: number;
+  speed: number;
+  sway: number;
+  phase: number;
 }
 
 interface FingerSnowParticle {
@@ -27,59 +45,33 @@ interface FingerSnowParticle {
 }
 
 export class SnowSystem {
-  private readonly flakes: SnowFlake[] = [];
+  public readonly flakes: Flake[] = [];
   private readonly fingerFlakes: FingerSnowParticle[] = [];
   private spawnAccumulator = 0;
 
-  constructor(maxFlakes = 280) {
-    for (let i = 0; i < maxFlakes; i++) {
-      const x = (Math.random() - 0.5) * 440;
-      const z = (Math.random() - 0.5) * 440;
-      const y = -125 + Math.random() * 310;
-      const isHero = i % 5 === 0;
-
-      this.flakes.push({
-        x,
-        y,
-        z,
-        originX: x,
-        originZ: z,
-        char: SNOW_CHARS[i % SNOW_CHARS.length],
-        color: isHero ? '#ffffff' : '#bae6fd',
-        baseSize: isHero ? 12.5 : 8.5 + Math.random() * 3,
-        group: 'snow',
-        phase: Math.random() * Math.PI * 2,
-        alpha: 0.45 + Math.random() * 0.45,
-        glow: isHero ? 0.7 : 0.25,
-        speedY: 18 + Math.random() * 26,
-        swayAmp: 6 + Math.random() * 14,
-        swaySpeed: 0.7 + Math.random() * 1.3,
-      });
-    }
-  }
-
-  public update(dt: number, elapsed: number, intensity: number): void {
-    const speedBoost = 1 + intensity * 1.35;
-    const activeCount = Math.max(20, Math.floor(this.flakes.length * intensity));
-
-    for (let i = 0; i < activeCount; i++) {
-      const f = this.flakes[i];
-      f.y -= f.speedY * speedBoost * dt;
-      f.x = f.originX + Math.sin(elapsed * f.swaySpeed + f.phase) * f.swayAmp;
-      f.z = f.originZ + Math.cos(elapsed * f.swaySpeed * 0.8 + f.phase) * (f.swayAmp * 0.6);
-
-      if (f.y < -126) {
-        f.y = 185 + Math.random() * 20;
-        f.originX = (Math.random() - 0.5) * 440;
-        f.originZ = (Math.random() - 0.5) * 440;
+  constructor(seed = 77) {
+    const rng = mulberry32(seed);
+    SNOW_LAYERS.forEach((spec, layer) => {
+      for (let i = 0; i < spec.count; i++) {
+        this.flakes.push({
+          layer,
+          x: rng(),
+          y: rng(),
+          speed: spec.speed * (0.75 + 0.5 * rng()),
+          sway: 0.004 + 0.008 * rng() * (layer + 1),
+          phase: rng() * Math.PI * 2,
+        });
       }
-    }
+    });
   }
 
-  public appendActive(out: GlyphParticle[], intensity: number): void {
-    const activeCount = Math.max(20, Math.floor(this.flakes.length * intensity));
-    for (let i = 0; i < activeCount; i++) {
-      out.push(this.flakes[i]);
+  public update(dt: number): void {
+    for (const f of this.flakes) {
+      f.y += f.speed * dt;
+      if (f.y > 1.03) {
+        f.y -= 1.06;
+        f.x = (f.x + 0.37) % 1;
+      }
     }
   }
 

@@ -1,40 +1,32 @@
 import { GlyphParticle } from '../types';
+import { TreeShape } from './treeLayer';
 
-const TREE_BASE_Y = -115;
-const TREE_HEIGHT = 235;
-const TREE_MAX_RADIUS = 92;
+// Placeholder for step 4 until G4: bulbs on a spiral over the tree surface.
+export const LIGHT_PALETTE = ['#FF4D6D', '#FFD166', '#4CC9F0', '#B388FF', '#FF9F1C'] as const;
 
-export const LIGHT_PALETTE = [
-  '#ff4d6d', // Red
-  '#ffd166', // Warm Gold
-  '#38bdf8', // Sky Blue
-  '#e879f9', // Pink / Violet
-  '#fb923c', // Orange
-  '#4ade80', // Bright Green
-] as const;
+const LIGHT_CHARS = ['o', '*', 'o', '+'] as const;
 
-const LIGHT_CHARS = ['o', '*', '@', '+'] as const;
-
-export function createLightsParticles(): GlyphParticle[] {
+export function createLightsParticles(shape: TreeShape): GlyphParticle[] {
   const particles: GlyphParticle[] = [];
-  const count = 135;
-  const turns = 7.5;
+  const count = 120;
+  const turns = 5.5;
+  const low = shape.foliageBottomY + 0.03 * shape.height;
+  const high = shape.topY - 0.04 * shape.height;
 
   for (let i = 0; i < count; i++) {
-    const t = i / (count - 1);
-    const y = TREE_BASE_Y + 20 + t * (TREE_HEIGHT - 28);
-    const tierWave = 1 + 0.14 * Math.sin(t * Math.PI * 12);
-    const radius = ((1 - t) * TREE_MAX_RADIUS * tierWave + 3.5) * 1.03;
-    const angle = t * Math.PI * 2 * turns + Math.PI * 0.35;
-
+    // t = 1 at the top: the string starts at the star.
+    const t = 1 - i / (count - 1);
+    const y = low + t * (high - low);
+    const angle = (1 - t) * Math.PI * 2 * turns;
+    const p = shape.surfacePoint(y, angle, 1.03);
     const paletteIndex = i % LIGHT_PALETTE.length;
     particles.push({
-      x: Math.cos(angle) * radius,
-      y,
-      z: Math.sin(angle) * radius,
+      x: p.x,
+      y: p.y,
+      z: p.z,
       char: LIGHT_CHARS[i % LIGHT_CHARS.length],
       color: LIGHT_PALETTE[paletteIndex],
-      baseSize: 13.5,
+      baseSize: 7,
       group: 'lights',
       phase: i * 0.65,
       alpha: 0.95,

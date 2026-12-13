@@ -7,6 +7,7 @@ import {
   SceneProgress,
   StateId,
 } from './types';
+import { GROWTH_SECONDS, SPROUT_SECONDS } from './scenes/timeline';
 
 type StateListener = (state: StateId) => void;
 type ThemeListener = (theme: ColorThemeId) => void;
@@ -21,10 +22,10 @@ function damp(current: number, target: number, speed: number, dt: number): numbe
 
 function initialProgress(): SceneProgress {
   return {
-    idle: 1,
     ground: 0,
+    sprout: 0,
     tree: 0,
-    ornaments: 0,
+    growth: 0,
     star: 0,
     starFlash: 0,
     lights: 0,
@@ -140,6 +141,16 @@ export class StateMachine {
       this.spinning = false;
     }
     this.setState(id);
+    // Earlier steps show finished, so a jump to step 3 does not replay the growth.
+    const p = this.progress;
+    if (id >= 2) {
+      p.ground = 1;
+      p.sprout = 1;
+    }
+    if (id >= 3) {
+      p.tree = 1;
+      p.growth = 1;
+    }
   }
 
   public subscribe(listener: StateListener): () => void {
@@ -167,10 +178,14 @@ export class StateMachine {
     const s = this.currentState;
     const p = this.progress;
 
-    p.idle = damp(p.idle, s === 0 ? 1 : 0, 3.8, clampedDt);
-    p.ground = damp(p.ground, s >= 1 ? 1 : 0, 4.2, clampedDt);
+    // Presence fades in and out; the timelines run forward only while their step is reached
+    // and restart from 0 once the scene has faded away (after a reset).
+    p.ground = damp(p.ground, s >= 1 ? 1 : 0, s >= 1 ? 4.2 : 2.2, clampedDt);
     p.tree = damp(p.tree, s >= 2 ? 1 : 0, 2.2, clampedDt);
-    p.ornaments = damp(p.ornaments, s >= 2 ? 1 : 0, 3.0, clampedDt);
+    if (s >= 1) p.sprout = Math.min(1, p.sprout + clampedDt / SPROUT_SECONDS);
+    else if (p.ground < 0.01) p.sprout = 0;
+    if (s >= 2) p.growth = Math.min(1, p.growth + clampedDt / GROWTH_SECONDS);
+    else if (p.tree < 0.01) p.growth = 0;
     p.star = damp(p.star, s >= 3 ? 1 : 0, 5.0, clampedDt);
 
     if (s >= 4) {
