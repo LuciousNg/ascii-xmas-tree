@@ -9,7 +9,15 @@ import {
   bandEnvelope,
   createAuroraSparkles,
 } from './scenes/auroraLayer';
-import { METEOR_FLOOR, meteorAt, ORION_LINES, ORION_STARS, orionLayout } from './scenes/constellationLayer';
+import {
+  Constellation,
+  CONSTELLATIONS,
+  constellationLayout,
+  constellationSlots,
+  METEOR_FLOOR,
+  meteorAt,
+  pickConstellations,
+} from './scenes/constellationLayer';
 import { CAM_DIST, Camera, CellGrid, hash01, KIND_OTHER, KIND_TREE, TILT } from './scenes/cellGrid';
 import { buildGifts, Gift, GIFT_PALETTE } from './scenes/giftsLayer';
 import {
@@ -93,6 +101,8 @@ const SKY_STAR_COLOR = '#EEF2FF';
 const SKY_SNOW_COLOR = '#DCE8FF';
 const MOON_COLORS = ['#857C62', '#C8B987', '#F3E3A6', '#FFF7D9'] as const;
 const MOON_RAMP = ['.', ':', '*', '#', '@'] as const;
+/** Middle of the lit crescent, in moon radii from the disc's center (see moonShade). */
+const MOON_LIT = { x: 0.42, y: 0.22 } as const;
 const DROP_COLORS = ['#DFF6FF', '#8FCFF5'] as const;
 const STAR_CORE = '#FFF4C4';
 const STAR_RAY = '#F2DE96';
@@ -230,9 +240,12 @@ export class AsciiRenderer {
   /** Step 4: gold, ice-blue baubles and small stars hung as the string of lights passes. */
   private readonly decorations: Ornament[];
   private stars: SkyStar[] = [];
-  /** Index of Orion's first star in `stars`, and its stars in CSS px. */
-  private orionStart = 0;
-  private orionPx: Array<{ x: number; y: number }> = [];
+  /**
+   * Step 7 figures shown this play: pool indices (two are drawn; a narrow window shows the
+   * first only), and for each shown figure its stars in CSS px and its first index in `stars`.
+   */
+  private figurePick: number[] = pickConstellations(Math.random, 2);
+  private figures: Array<{ c: Constellation; px: Array<{ x: number; y: number }>; start: number }> = [];
   private readonly spinSparks: SpinSpark[] = [];
   private sparkAccumulator = 0;
   private readonly sparkRng = mulberry32(3131);
@@ -392,11 +405,7 @@ export class AsciiRenderer {
 
     this.cam.fit(this.width, this.height, TREE_HEIGHT, 2 * TREE_MAX_RADIUS, TREE_BASE_Y);
     this.resizeGrid();
-    // Orion's stars are part of the star field from the start, placed for this window.
-    this.orionPx = orionLayout(this.width, this.height);
-    const figure = this.orionPx.map((p, i) => ({ x: p.x / this.width, y: p.y / this.height, mag: ORION_STARS[i].mag }));
-    this.stars = createStarField(SKY_SEED, figure, SKY_STAR_COUNT, this.width / this.height);
-    this.orionStart = this.stars.length - ORION_STARS.length;
+    this.buildSky();
 
     const g = this.ctx.createLinearGradient(0, 0, 0, this.height);
     g.addColorStop(0, SKY_TOP);
@@ -409,6 +418,49 @@ export class AsciiRenderer {
     this.px = glyphPx(this.grid.ch * this.dpr * GLYPH_SCALE);
     this.groundValid = false;
     this.groundKey = '';
+  }
+
+  /**
+   * The step 7 figures' stars are part of the star field from the start, placed for this window:
+   * as many figures as the window has free patches of sky.
+   */
+  private buildSky(): void {
+    const W = this.width;
+    const H = this.height;
+    const slots = constellationSlots(W, H);
+    const shown = this.figurePick.slice(0, slots.length).map((k, i) => {
+      const c = CONSTELLATIONS[k];
+      return { c, px: constellationLayout(c, slots[i]), start: 0 };
+    });
+    const extra = shown.flatMap((f) => f.px.map((p, i) => ({ x: p.x / W, y: p.y / H, mag: f.c.stars[i].mag })));
+    this.stars = createStarField(SKY_SEED, extra, SKY_STAR_COUNT, W / H);
+    let start = this.stars.length - extra.length;
+    for (const f of shown) {
+      f.start = start;
+      start += f.c.stars.length;
+    }
+    this.figures = shown;
+    // The aurora keeps every patch clear, whichever figures sit there this play.
+    this.aurora.clears = slots.map((sl) => ({
+      x: sl.cx / W,
+      y: sl.cy / H,
+      rx: (sl.maxW / 2 / W + 0.015) / 0.8,
+      ry: (sl.maxH / 2 / H + 0.015) / 0.8,
+    }));
+  }
+
+  /** Pool indices of the figures for this play; for the test hook, and for a new play. */
+  public setConstellations(indices: readonly number[]): void {
+    const valid = indices.filter((k) => Number.isInteger(k) && k >= 0 && k < CONSTELLATIONS.length);
+    this.figurePick = [...new Set(valid)].slice(0, 2);
+    if (this.figurePick.length < 2) this.figurePick.push(...pickConstellations(Math.random, 3).filter((k) => !this.figurePick.includes(k)));
+    this.figurePick.length = 2;
+    if (this.width > 0) this.buildSky();
+  }
+
+  /** Names and star positions (CSS px) of the figures in the sky now. */
+  public getConstellations(): Array<{ name: string; points: Array<{ x: number; y: number }> }> {
+    return this.figures.map((f) => ({ name: f.c.name, points: f.px.map((p) => ({ ...p })) }));
   }
 
   public getStats(): RendererStats {
@@ -445,8 +497,9 @@ export class AsciiRenderer {
     this.elapsed += dt;
     this.cam.rotY += dt * rotationSpeed(progress.spin);
     if (progress.resetCount !== this.lastReset) {
-      // Chơi lại: loose particles go at once.
+      // Chơi lại: loose particles go at once, and the next play gets new figures.
       this.lastReset = progress.resetCount;
+      this.setConstellations(pickConstellations(Math.random, 2));
       this.snowSystem.clearSprinkle();
       this.spinSparks.length = 0;
     }
@@ -464,6 +517,7 @@ export class AsciiRenderer {
     ctx.globalAlpha = 1;
     ctx.fillStyle = this.skyGradient ?? SKY_TOP;
     ctx.fillRect(0, 0, this.width, this.height);
+    this.drawMoonGlow();
     const auroraStart = performance.now();
     this.drawAurora(progress.aurora);
     let auroraMs = performance.now() - auroraStart;
@@ -640,11 +694,19 @@ export class AsciiRenderer {
 
   // ---------- Sky ----------
 
+  private figureStar(i: number): Constellation['stars'][number] | null {
+    for (const f of this.figures) {
+      const k = i - f.start;
+      if (k >= 0 && k < f.c.stars.length) return f.c.stars[k];
+    }
+    return null;
+  }
+
   private plotSky(progress: Readonly<SceneProgress>): void {
     const grid = this.grid;
     const a = this.atlas;
     const color = a.colorId(SKY_STAR_COLOR);
-    // Step 7: Orion's stars light up a little, Betelgeuse faintly orange, Rigel faintly blue.
+    // Step 7: the figures' stars light up a little, a few faintly orange or blue-white.
     const glow = Math.round(progress.sky * constellationGlow(progress.skyTime) * 5) / 5;
     // From step 7 the whole sky twinkles more: a slow, deeper swell on every star, and now and
     // then a star peaks into a brief glint, one size bigger with a soft halo.
@@ -664,12 +726,12 @@ export class AsciiRenderer {
           light = Math.min(1, light + 0.15);
         }
       }
-      const k = i - this.orionStart;
-      if (k >= 0 && glow > 0) {
+      const fs = glow > 0 ? this.figureStar(i) : null;
+      if (fs) {
         light = Math.min(1, light * (1 - 0.4 * glow) + glow * (0.45 + 0.15 * s.brightness));
-        const tint = ORION_STARS[k].tint;
+        const tint = fs.tint;
         if (tint) c = a.colorId(mixHex(SKY_STAR_COLOR, tint, glow * 0.85));
-        if (glow >= 0.6 && ORION_STARS[k].mag >= 0.4) {
+        if (glow >= 0.6 && fs.mag >= 0.4) {
           glyph = '*';
           halo = 1;
         }
@@ -678,31 +740,59 @@ export class AsciiRenderer {
       grid.plotAt(s.x * this.width, s.y * this.height, SKY_DEPTH, a.charId(glyph), c, light, halo, KIND_OTHER);
     }
 
-    // Moon: a crescent of dense glyphs with a sparse ring of dots around it.
+    // Moon: a crescent of dense glyphs; its glow is painted on the backdrop (drawMoonGlow).
     const r = MOON.radius * Math.min(this.width, this.height);
     const mx = MOON.x * this.width;
     const my = MOON.y * this.height;
     const { cw, ch } = grid;
-    const c0 = Math.floor((mx - r * 2.4) / cw);
-    const c1 = Math.ceil((mx + r * 2.4) / cw);
-    const r0 = Math.floor((my - r * 2.4) / ch);
-    const r1 = Math.ceil((my + r * 2.4) / ch);
-    const dim = a.colorId(MOON_COLORS[0]);
+    const c0 = Math.floor((mx - r * 1.1) / cw);
+    const c1 = Math.ceil((mx + r * 1.1) / cw);
+    const r0 = Math.floor((my - r * 1.1) / ch);
+    const r1 = Math.ceil((my + r * 1.1) / ch);
     for (let row = r0; row <= r1; row++) {
       for (let col = c0; col <= c1; col++) {
         const nx = ((col + 0.5) * cw - mx) / r;
         const ny = ((row + 0.5) * ch - my) / r;
-        const { body, halo } = moonShade(nx, ny);
+        const { body } = moonShade(nx, ny);
         if (body > 0) {
           const k = Math.min(MOON_RAMP.length - 1, Math.floor(body * MOON_RAMP.length));
           const ck = Math.min(MOON_COLORS.length - 1, 1 + Math.floor(body * (MOON_COLORS.length - 1)));
           grid.plot(col, row, SKY_DEPTH - 1, a.charId(MOON_RAMP[k]), a.colorId(MOON_COLORS[ck]), 1, body > 0.7 ? 2 : 1, KIND_OTHER);
-        } else if (halo > 0 && hash01(col, row, 17) < halo * 0.6) {
-          const tw = 0.7 + 0.3 * Math.sin(this.elapsed * 0.9 + hash01(col, row, 3) * 6.28);
-          grid.plot(col, row, SKY_DEPTH - 1, a.charId(halo > 0.5 ? ':' : '.'), dim, (0.35 + 0.6 * halo) * tw, halo > 0.6 ? 1 : 0, KIND_OTHER);
         }
       }
     }
+  }
+
+  /**
+   * The moon's light on the backdrop, behind every glyph: a smooth warm glow centered on the lit
+   * crescent (a real crescent lights the sky round its bright limb, not round the whole disc),
+   * fading out over about three radii, and the unlit part of the disc barely lighter than the sky
+   * (earthshine), so the crescent reads as part of a round moon.
+   */
+  private drawMoonGlow(): void {
+    const ctx = this.ctx;
+    const r = MOON.radius * Math.min(this.width, this.height);
+    const mx = MOON.x * this.width;
+    const my = MOON.y * this.height;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.97, 0, Math.PI * 2);
+    const disc = ctx.createRadialGradient(mx - 0.3 * r, my - 0.2 * r, 0, mx, my, r);
+    disc.addColorStop(0, 'rgba(150, 162, 190, 0.025)');
+    disc.addColorStop(1, 'rgba(150, 162, 190, 0.05)');
+    ctx.fillStyle = disc;
+    ctx.fill();
+    const gx = mx + MOON_LIT.x * r;
+    const gy = my + MOON_LIT.y * r;
+    const outer = 3.4 * r;
+    const g = ctx.createRadialGradient(gx, gy, 0.5 * r, gx, gy, outer);
+    g.addColorStop(0, 'rgba(255, 238, 190, 0.17)');
+    g.addColorStop(0.25, 'rgba(255, 236, 186, 0.085)');
+    g.addColorStop(0.55, 'rgba(240, 228, 200, 0.03)');
+    g.addColorStop(1, 'rgba(240, 228, 200, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(gx - outer, gy - outer, 2 * outer, 2 * outer);
+    ctx.restore();
   }
 
   // ---------- Step 1 ----------
@@ -1349,7 +1439,7 @@ export class AsciiRenderer {
       const sp = this.auroraSparkles[i];
       const band = AURORA_BANDS[sp.band];
       const y = bandEdge(band, sp.x, t) - sp.u * band.height;
-      const m = auroraMask(sp.x, y) * bandEnvelope(band, sp.x);
+      const m = auroraMask(sp.x, y, this.aurora.clears) * bandEnvelope(band, sp.x);
       if (m < 0.15) continue;
       const tw = 0.5 + 0.5 * Math.sin(t * sp.speed + sp.phase);
       if (tw < 0.3) continue;
@@ -1393,7 +1483,7 @@ export class AsciiRenderer {
   }
 
   /**
-   * Orion's lines run one after another, then stay; from step 7 a shooting star crosses the upper
+   * Each figure's lines run one after another (the figures together), then stay; from step 7 a shooting star crosses the upper
    * sky now and then. Both are thin strokes on the glyph layer (the bloom gives them a halo) and
    * both are hidden wherever the tree or the moon stands in front.
    */
@@ -1406,21 +1496,24 @@ export class AsciiRenderer {
     l.strokeStyle = LINE_COLOR;
     l.beginPath();
     const gap = this.grid.ch * 1.1;
-    for (let i = 0; i < ORION_LINES.length; i++) {
-      const f = constellationLine(progress.skyTime, i, ORION_LINES.length);
-      if (f <= 0) continue;
-      const [ia, ib] = ORION_LINES[i];
-      const A = this.orionPx[ia];
-      const B = this.orionPx[ib];
-      const len = Math.hypot(B.x - A.x, B.y - A.y);
-      // Stop short of both stars so the line does not run over them.
-      const ux = (B.x - A.x) / len;
-      const uy = (B.y - A.y) / len;
-      const g = Math.min(gap, 0.3 * len);
-      const run = Math.max(0, len - 2 * g) * f;
-      const sx = A.x + ux * g;
-      const sy = A.y + uy * g;
-      this.skyPath(sx, sy, sx + ux * run, sy + uy * run);
+    for (const fig of this.figures) {
+      const lines = fig.c.lines;
+      for (let i = 0; i < lines.length; i++) {
+        const f = constellationLine(progress.skyTime, i, lines.length);
+        if (f <= 0) continue;
+        const [ia, ib] = lines[i];
+        const A = fig.px[ia];
+        const B = fig.px[ib];
+        const len = Math.hypot(B.x - A.x, B.y - A.y);
+        // Stop short of both stars so the line does not run over them.
+        const ux = (B.x - A.x) / len;
+        const uy = (B.y - A.y) / len;
+        const g = Math.min(gap, 0.3 * len);
+        const run = Math.max(0, len - 2 * g) * f;
+        const sx = A.x + ux * g;
+        const sy = A.y + uy * g;
+        this.skyPath(sx, sy, sx + ux * run, sy + uy * run);
+      }
     }
     const level = smoothstep(0, 1, progress.sky);
     l.globalAlpha = 0.14 * level;

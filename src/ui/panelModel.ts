@@ -38,3 +38,19 @@ export function buildPanelView(state: StateId, theme: ColorThemeId): PanelView {
       : 'Đổi màu cây (cần có cây trước)',
   };
 }
+
+/** A step card in the gesture list: done, the one to do next, or still ahead. */
+export function guideCardState(step: number, state: StateId): 'done' | 'current' | 'todo' {
+  if (step <= state) return 'done';
+  return step === state + 1 ? 'current' : 'todo';
+}
+
+/**
+ * Eases the hold meter toward the recognizer's level (0..1) over dt seconds: it rises quickly
+ * and settles without steps, and falls back a little more gently when the hand lets go.
+ */
+export function easeHold(shown: number, target: number, dt: number): number {
+  const rate = target >= shown ? 16 : 10;
+  const next = shown + (target - shown) * (1 - Math.exp(-rate * dt));
+  return Math.abs(next - target) < 0.002 ? target : next;
+}

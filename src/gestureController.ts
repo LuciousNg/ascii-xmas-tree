@@ -17,6 +17,7 @@ import {
   isPinch,
   isSpinPose,
   isSprinklePose,
+  sprinkleFailures,
   isTwoOpenHands,
   isVictory,
   palmSize,
@@ -289,6 +290,10 @@ export class GestureController {
 
     const victoryIdx = feats.findIndex((f, i) => isVictory(hands[i], f, cfg));
     const sprinkleIdx = feats.findIndex((f) => isSprinklePose(f, cfg));
+    if (feats.length > 0) {
+      out.metrics['Rắc tuyết'] =
+        sprinkleIdx >= 0 ? 'đạt' : feats.map((f, i) => `tay ${i + 1}: ${sprinkleFailures(f, cfg).join(', ')}`).join(' | ');
+    }
     const spinCandidates = feats.map((f, i) => (isSpinPose(f, cfg) ? i : -1)).filter((i) => i >= 0);
     const spinIdx = nearestTo(hands, spinCandidates, this.spinRef, 12);
 

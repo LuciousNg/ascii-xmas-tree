@@ -25,6 +25,13 @@ export interface HandFeatures {
   extendedCount: number;
   /** Fingers (thumb excluded) whose tip is farther from the wrist than their middle joint. */
   looseCount: number;
+  /** Same, measured in 3D (with MediaPipe's depth), so fingers aimed at the camera still count. */
+  loose3D: number;
+  /**
+   * How flat the palm lies, from the palm's 3D normal: 1 = palm facing straight up or down,
+   * 0 = palm facing the camera or sideways. 0 when the landmarks carry no depth.
+   */
+  palmFlat: number;
   pinchDist: number;
   /** Vertical part of the unit vector wrist -> middle knuckle. Negative = fingers up. */
   dirY: number;
@@ -44,6 +51,21 @@ export function dist2D(a: Point2D, b: Point2D): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+function dist3D(a: Landmark, b: Landmark): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
+}
+
+function palmFlatness(lm: Hand): number {
+  const w = lm[0];
+  const ax = lm[5].x - w.x, ay = lm[5].y - w.y, az = (lm[5].z ?? 0) - (w.z ?? 0);
+  const bx = lm[17].x - w.x, by = lm[17].y - w.y, bz = (lm[17].z ?? 0) - (w.z ?? 0);
+  const nx = ay * bz - az * by;
+  const ny = az * bx - ax * bz;
+  const nz = ax * by - ay * bx;
+  const n = Math.hypot(nx, ny, nz);
+  return n > 1e-9 ? Math.abs(ny) / n : 0;
+}
+
 export function palmSize(lm: Hand): number {
   return Math.max(0.02, dist2D(lm[0], lm[9]));
 }
@@ -57,6 +79,7 @@ export function analyzeHand(lm: Hand, cfg: GestureConfig = GESTURE_CONFIG): Hand
     ([mcp, , tip], i) => ratios[i] > cfg.extendRatio && dist2D(lm[mcp], lm[tip]) > palm * cfg.extendMinPalm
   );
   const looseCount = ratios.filter((r) => r > 1).length;
+  const loose3D = FINGERS.filter(([, pip, tip]) => dist3D(wrist, lm[tip]) > dist3D(wrist, lm[pip])).length;
 
   const thumb =
     dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.07 && dist2D(lm[4], lm[5]) > palm * 0.4;
@@ -73,6 +96,8 @@ export function analyzeHand(lm: Hand, cfg: GestureConfig = GESTURE_CONFIG): Hand
     pinky,
     extendedCount,
     looseCount,
+    loose3D,
+    palmFlat: palmFlatness(lm),
     pinchDist: dist2D(lm[4], lm[8]) / palm,
     dirY: (lm[9].y - lm[0].y) / palm,
     tipPipRatio: [ratios[0], ratios[1], ratios[2], ratios[3]],
@@ -119,9 +144,30 @@ export function hornsFailures(f: HandFeatures, cfg: GestureConfig = GESTURE_CONF
   return out;
 }
 
-/** Hand raised, fingers loosely open and pointing down. */
+/**
+ * Hand raised, not a fist, and either the fingers point down or the palm faces down (fingers
+ * then often aim at the camera, which hides their direction in 2D).
+ */
 export function isSprinklePose(f: HandFeatures, cfg: GestureConfig = GESTURE_CONFIG): boolean {
-  return f.looseCount >= 3 && f.dirY > cfg.sprinkleDownMin && f.wrist.y < cfg.sprinkleWristMaxY;
+  return sprinkleFailures(f, cfg).length === 0;
+}
+
+/** Why a hand is not the sprinkle pose; empty when it is. */
+export function sprinkleFailures(f: HandFeatures, cfg: GestureConfig = GESTURE_CONFIG): string[] {
+  const out: string[] = [];
+  if (!(f.wrist.y < cfg.sprinkleWristMaxY)) {
+    out.push(`tay chưa đưa cao (cổ tay ${f.wrist.y.toFixed(2)}, cần < ${cfg.sprinkleWristMaxY})`);
+  }
+  if (Math.max(f.looseCount, f.loose3D) < cfg.sprinkleLooseMin) out.push('các ngón đang nắm lại');
+  const down = f.dirY > cfg.sprinkleDownMin;
+  // A flat palm hides the finger direction in 2D (it may even look up), so it is enough alone.
+  const palmDown = f.palmFlat > cfg.sprinkleFlatMin;
+  if (!down && !palmDown) {
+    out.push(
+      `ngón chưa chúc xuống (${f.dirY.toFixed(2)}, cần > ${cfg.sprinkleDownMin}) và lòng bàn tay chưa úp (${f.palmFlat.toFixed(2)}, cần > ${cfg.sprinkleFlatMin})`
+    );
+  }
+  return out;
 }
 
 /** Fingers loosely open (or slightly curled) and pointing up. */

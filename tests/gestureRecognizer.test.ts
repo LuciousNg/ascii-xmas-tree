@@ -14,6 +14,7 @@ import {
   isTwoOpenHands,
   isVictory,
   Landmark,
+  sprinkleFailures,
 } from '../src/gestureRecognizer';
 import {
   cuppedUp,
@@ -261,5 +262,35 @@ describe('describeHands', () => {
     expect(describeHands([victory()])).toContain('chữ V');
     expect(describeHands([horns()])).toContain('hình sừng');
     expect(describeHands(heartPair())).toContain('trái tim');
+  });
+});
+
+describe('sprinkle pose', () => {
+  /** A raised hand lying palm down, fingers aimed at the camera: depth carries the fingers. */
+  const palmDown = (shape: Partial<HandSpec> = {}, y = 0.3): Landmark[] =>
+    makeHand({ y, ...shape }).map((p, _i, all) => {
+      const w = all[0];
+      return { x: p.x, y: w.y + 0.15 * (p.y - w.y), z: p.y - w.y };
+    });
+
+  it('accepts fingers pointing down', () => {
+    expect(isSprinklePose(analyzeHand(sprinkleHand()))).toBe(true);
+  });
+
+  it('accepts a flat palm facing down with the fingers toward the camera', () => {
+    const f = analyzeHand(palmDown());
+    expect(f.palmFlat).toBeGreaterThan(0.6);
+    expect(isSprinklePose(f)).toBe(true);
+  });
+
+  it('accepts slightly cupped fingers', () => {
+    expect(isSprinklePose(analyzeHand(sprinkleHand({ index: 'bent', ring: 'bent' })))).toBe(true);
+  });
+
+  it('rejects a low hand, a fist and an open hand facing the camera', () => {
+    expect(isSprinklePose(analyzeHand(sprinkleHand({ y: 0.75 })))).toBe(false);
+    expect(isSprinklePose(analyzeHand(fist({ y: 0.3, angle: Math.PI })))).toBe(false);
+    expect(isSprinklePose(analyzeHand(openHand({ y: 0.3 })))).toBe(false);
+    expect(sprinkleFailures(analyzeHand(openHand({ y: 0.3 }))).length).toBeGreaterThan(0);
   });
 });

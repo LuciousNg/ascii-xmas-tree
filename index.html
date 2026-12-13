@@ -13,21 +13,30 @@
 
     <aside id="side-tab" class="side-tab is-open" aria-label="Bảng chức năng">
       <div class="side-tab-panel">
-        <section class="tab-section">
+        <section class="tab-section tab-progress">
           <div class="tab-row">
             <span class="label">Vừa xong</span>
-            <span class="label num" id="tab-step-count">0/7</span>
+            <span class="step-chip num" id="tab-step-count">0/7</span>
           </div>
           <div class="tab-done" id="tab-done" aria-live="polite"></div>
-          <div class="slot" id="step-slot" role="progressbar" aria-label="Tiến độ dựng cây" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0"><div class="slot-fill" id="step-fill"></div></div>
+          <div class="step-track" id="step-slot" role="progressbar" aria-label="Tiến độ dựng cây" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0">
+            <span class="step-pip"></span><span class="step-pip"></span><span class="step-pip"></span><span class="step-pip"></span><span class="step-pip"></span><span class="step-pip"></span><span class="step-pip"></span>
+          </div>
         </section>
 
-        <section class="tab-section">
+        <section class="tab-section tab-next">
           <div class="label">Tiếp theo</div>
-          <div class="tab-next-name" id="tab-next-name"></div>
-          <p class="tab-next-how" id="tab-next-how" data-wrap></p>
+          <div class="next-card" id="next-card">
+            <div class="next-head">
+              <span class="next-badge num" id="tab-next-num" aria-hidden="true"></span>
+              <span class="tab-next-name" id="tab-next-name"></span>
+            </div>
+            <p class="tab-next-how" id="tab-next-how" data-wrap></p>
+            <div class="hold" id="hold-slot" aria-hidden="true">
+              <div class="hold-track"><div class="hold-fill" id="hold-fill"></div></div>
+            </div>
+          </div>
           <p class="tab-note" id="tab-note"></p>
-          <div class="slot slot-hold" id="hold-slot" aria-hidden="true"><div class="slot-fill" id="hold-fill"></div></div>
         </section>
 
         <section class="tab-section tab-actions">
@@ -38,7 +47,7 @@
             <span class="icon-slot" data-icon="list" aria-hidden="true"></span><span>Danh sách</span>
           </button>
           <button type="button" class="btn" id="btn-theme">
-            <span class="icon-slot" data-icon="theme" aria-hidden="true"></span><span>Màu cây</span>
+            <span class="icon-slot" data-icon="theme" aria-hidden="true"></span><span>Màu cây</span><span class="theme-swatch" id="theme-swatch" aria-hidden="true"></span>
           </button>
           <button type="button" class="btn" id="btn-camera">
             <span class="icon-slot" data-icon="camera" aria-hidden="true"></span><span id="btn-camera-text">Bật camera</span>
@@ -47,7 +56,7 @@
 
         <section class="tab-section">
           <dl class="tab-status" id="tab-status" data-state="idle">
-            <div class="status-row"><dt>Camera</dt><dd id="status-camera">Chưa bật</dd></div>
+            <div class="status-row"><dt>Camera</dt><dd><span class="status-dot" aria-hidden="true"></span><span id="status-camera">Chưa bật</span></dd></div>
             <div class="status-row"><dt>Số tay</dt><dd id="status-hands" class="num">0</dd></div>
             <div class="status-row"><dt>Nhận diện</dt><dd id="status-gesture" data-wrap>Chưa có</dd></div>
             <div class="status-row" id="status-record-row" hidden><dt>Ghi</dt><dd id="status-record"></dd></div>
@@ -77,17 +86,20 @@
     <div id="gesture-list" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="gesture-list-title">
       <div class="modal-card">
         <header class="modal-header">
-          <h2 id="gesture-list-title">Danh sách cử chỉ</h2>
+          <div class="modal-titles">
+            <h2 id="gesture-list-title">Danh sách cử chỉ</h2>
+            <p class="modal-sub" id="gesture-list-sub"></p>
+          </div>
           <button type="button" class="btn btn-icon" id="gesture-list-close" aria-label="Đóng danh sách" title="Đóng">
             <span class="icon-slot" data-icon="close" aria-hidden="true"></span>
           </button>
         </header>
 
         <div class="label modal-label">Làm lần lượt</div>
-        <ol class="guide-list" id="guide-steps"></ol>
+        <ol class="guide-grid" id="guide-steps"></ol>
 
         <div class="label modal-label" data-wrap>Cử chỉ thêm<span class="label-note" id="guide-extras-note"></span></div>
-        <ul class="guide-list" id="guide-extras"></ul>
+        <ul class="guide-grid guide-grid-extras" id="guide-extras"></ul>
 
         <footer class="author" data-wrap>
           <span class="author-name">Làm bởi <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">Lucious</a></span>

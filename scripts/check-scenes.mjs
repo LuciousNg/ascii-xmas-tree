@@ -127,24 +127,32 @@ try {
       clip: { x: w * 0.6, y: 0, width: w * 0.4, height: h * 0.5 },
     });
 
-    // Orion before step 7: its stars sit among the others, nothing joins them yet.
-    const box = await page.evaluate(async () => {
-      const { orionLayout } = await import('/src/scenes/constellationLayer.ts');
-      const pts = orionLayout(innerWidth, innerHeight);
+    // The test hook exists only while the debug panel is on; keep a reference, then hide the panel.
+    await page.keyboard.press('d');
+    await page.evaluate(() => (window.__t = window.__xmasTest));
+    await page.keyboard.press('d');
+    const hook = (code, arg) => page.evaluate(code, arg);
+
+    // Figures for this size (each play picks two at random; fixed here so the shots compare).
+    const pick = { 1280: [0, 1], 1366: [5, 9], 1920: [8, 4] }[w] ?? [0, 1];
+    await hook((ids) => window.__t.setConstellations(ids), pick);
+
+    // Before step 7: the figures' stars sit among the others, nothing joins them yet.
+    const box = await page.evaluate(() => {
+      const pts = window.__t.sky().flatMap((f) => f.points);
       const xs = pts.map((p) => p.x);
       const ys = pts.map((p) => p.y);
       const tab = document.getElementById('side-tab').getBoundingClientRect();
       return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys), tabRight: tab.right };
     });
     if (box.left < box.tabRight + 24) problems.push(`${w}x${h}: chòm sao cách tab ${Math.round(box.left - box.tabRight)}px (cần ít nhất 24px)`);
-    const orionClip = { x: box.left - 60, y: Math.max(0, box.top - 40), width: box.right - box.left + 120, height: box.bottom - box.top + 80 };
+    const orionClip = {
+      x: Math.max(0, box.left - 60),
+      y: Math.max(0, box.top - 40),
+      width: Math.min(w, box.right + 60) - Math.max(0, box.left - 60),
+      height: box.bottom - box.top + 80,
+    };
     await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-6-chom-sao.png`), clip: orionClip });
-
-    // The test hook exists only while the debug panel is on; keep a reference, then hide the panel.
-    await page.keyboard.press('d');
-    await page.evaluate(() => (window.__t = window.__xmasTest));
-    await page.keyboard.press('d');
-    const hook = (code, arg) => page.evaluate(code, arg);
 
     // Step 7: the lines run (halfway), then the figure is complete.
     await hook(() => window.__t.setState(7));
@@ -195,6 +203,26 @@ try {
       problems.push(`${w}x${h}: Chơi lại chưa xóa hết (${JSON.stringify({ tuyet: after.s.sprinkleCount, hat: after.s.sparkCount, sky: after.p.skyTime, spin: after.p.spin })})`);
     }
     await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-choi-lai.png`) });
+
+    // The rest of the pool (the sizes above show 0-1, 5 and 9, 8 and 4), and a portrait window
+    // where only one figure fits.
+    if (w === 1280) {
+      for (const ids of [[2, 3], [6, 7], [10, 0]]) {
+        await hook((x) => window.__t.setConstellations(x), ids);
+        await hook(() => window.__t.setState(7));
+        await page.clock.runFor(3500);
+        await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-chom-${ids.join('-')}.png`), clip: { x: 272, y: 0, width: w - 272, height: h * 0.42 } });
+        await hook(() => window.__t.setState(6));
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await hook((x) => window.__t.setConstellations(x), [1, 0]);
+      await hook(() => window.__t.setState(7));
+      await page.clock.runFor(3500);
+      const one = await hook(() => window.__t.sky().length);
+      if (one !== 1) problems.push(`390x844: cần 1 chòm sao, đang có ${one}`);
+      await page.screenshot({ path: resolve(shotsDir, 'scene-390x844-7-xong.png') });
+      await page.setViewportSize({ width: w, height: h });
+    }
 
     const scroll = await page.evaluate(() => {
       const d = document.documentElement;

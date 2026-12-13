@@ -167,17 +167,38 @@ body {
   padding: var(--space-sm) var(--space-md);
 }
 
+/* Hairline between sections that fades at both ends, so the glass reads as one sheet. */
 .tab-section + .tab-section {
-  border-top: var(--rule-hair) solid var(--glass-line);
+  border-top: 0;
+  background:
+    linear-gradient(90deg, transparent, var(--glass-line-strong) 18%, var(--glass-line-strong) 82%, transparent)
+    top / 100% var(--rule-hair) no-repeat;
+}
+
+.tab-section > .label {
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .tab-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
 }
 
-#tab-step-count {
+.tab-row .label {
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.step-chip {
+  padding: 1px var(--space-xs);
+  border: var(--rule-hair) solid var(--glass-line);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill);
+  font-size: var(--text-xs);
   color: var(--color-ink-2);
 }
 
@@ -188,47 +209,85 @@ body {
   white-space: nowrap;
 }
 
-/* Progress tracks. The step track is cut into seven cells, one per step;
-   main.ts only scales the fill, the mask draws the cells. */
-.slot {
-  height: 5px;
+/* Seven pips, one per step: lit when done, the next one breathes. */
+.step-track {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
   margin-top: var(--space-xs);
-  overflow: clip;
-  border-radius: var(--radius-chip);
-  background: var(--glass-track);
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
-  mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
 }
 
-.slot-fill {
-  height: 100%;
-  background: var(--color-accent);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform var(--dur-long) var(--ease-in-out);
-}
-
-/* The hold meter: one thin continuous line that fills while a gesture is held. */
-.slot-hold {
-  height: 3px;
-  margin-top: var(--space-md);
+.step-pip {
+  height: 5px;
   border-radius: var(--radius-pill);
-  -webkit-mask: none;
-  mask: none;
+  background: var(--glass-track);
+  transition:
+    background-color var(--dur-long) var(--ease-out),
+    box-shadow var(--dur-long) var(--ease-out);
 }
 
-.slot-hold .slot-fill {
-  border-radius: inherit;
-  box-shadow: var(--glow-accent);
-  transition: none;
+.step-pip.is-done {
+  background: var(--color-accent);
+  box-shadow: 0 0 8px oklch(86% 0.1 215 / 0.35);
+}
+
+.step-pip.is-next {
+  background: oklch(86% 0.1 215 / 0.28);
+  animation: pip-breathe 2.4s var(--ease-in-out) infinite;
+}
+
+@keyframes pip-breathe {
+  50% {
+    background: oklch(86% 0.1 215 / 0.55);
+  }
+}
+
+/* The next gesture sits on its own slightly raised card. */
+.next-card {
+  margin-top: var(--space-xs);
+  padding: var(--space-sm);
+  border: var(--rule-hair) solid var(--glass-line);
+  border-radius: var(--radius-control);
+  background: linear-gradient(160deg, oklch(86% 0.1 215 / 0.08), transparent 60%), var(--glass-fill);
+}
+
+.next-card.is-finished {
+  background: var(--glass-fill);
+}
+
+.next-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.next-badge {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-dim);
+  box-shadow: inset 0 0 0 1px var(--color-accent-line);
+  font-size: var(--text-xs);
+  color: var(--color-accent);
+}
+
+.next-badge:empty {
+  display: none;
 }
 
 .tab-next-name {
-  margin-top: var(--space-2xs);
+  min-width: 0;
   font: 500 var(--text-md) / 1.25 var(--font-display);
   letter-spacing: -0.01em;
   color: var(--color-accent);
   white-space: nowrap;
+}
+
+.next-card.is-finished .tab-next-name {
+  color: var(--color-ink);
 }
 
 .tab-next-how {
@@ -236,6 +295,64 @@ body {
   color: var(--color-ink-2);
   font-size: var(--text-sm);
   line-height: 1.45;
+}
+
+.tab-next-how:empty {
+  display: none;
+}
+
+/* Hold meter: a soft track; the fill slides in (main.ts eases it every frame) with a bright
+   head, and glows a moment when the gesture is confirmed. */
+.hold {
+  margin-top: var(--space-sm);
+}
+
+.hold[hidden] {
+  display: none;
+}
+
+.hold-track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--glass-track);
+}
+
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, oklch(86% 0.1 215 / 0.25), var(--color-accent));
+  transform: translateX(-100%);
+  will-change: transform;
+}
+
+.hold-fill::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: oklch(97% 0.04 215);
+  box-shadow: 0 0 10px 2px oklch(86% 0.1 215 / 0.8);
+  transform: translate(30%, -50%);
+  opacity: 0;
+  transition: opacity var(--dur-short) var(--ease-out);
+}
+
+.hold.is-active .hold-fill::after {
+  opacity: 1;
+}
+
+.hold.is-full .hold-track {
+  box-shadow: 0 0 12px oklch(86% 0.1 215 / 0.55);
+}
+
+.hold.is-full .hold-fill {
+  background: linear-gradient(90deg, var(--color-accent), oklch(96% 0.05 215));
 }
 
 .tab-note {
@@ -261,9 +378,23 @@ body {
   overflow: hidden;
   justify-content: flex-start;
   gap: 5px;
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 7px;
   font-size: 0.8125rem;
+}
+
+/* The tree's current color, on the color button. */
+.theme-swatch {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 2px oklch(100% 0 0 / 0.12), 0 0 8px currentColor;
+}
+
+.btn:disabled .theme-swatch {
+  opacity: 0.4;
 }
 
 .tab-status {
@@ -296,6 +427,28 @@ body {
   color: var(--color-ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  border-radius: var(--radius-pill);
+  background: var(--color-muted);
+  opacity: 0.6;
+}
+
+.tab-status[data-state='running'] .status-dot {
+  background: var(--color-live);
+  opacity: 1;
+  box-shadow: 0 0 6px var(--color-live);
+}
+
+.tab-status.is-error .status-dot {
+  background: var(--color-error);
+  opacity: 1;
 }
 
 .tab-status #status-gesture {
@@ -506,20 +659,36 @@ body.is-intro .camera-widget {
 }
 
 .modal-card {
-  width: min(60rem, 100%);
+  width: min(56rem, 100%);
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding: var(--space-md) var(--space-lg) var(--space-xs);
+  padding: var(--space-md) var(--space-md) var(--space-2xs);
   border-radius: var(--radius-panel);
   background: var(--glass-strong);
+  animation: modal-in var(--dur-short) var(--ease-out);
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card,
+  .step-pip.is-next {
+    animation: none;
+  }
 }
 
 .modal-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: var(--space-md);
 }
 
 .modal-header h2 {
@@ -527,35 +696,78 @@ body.is-intro .camera-widget {
   font-size: var(--text-xl);
 }
 
+.modal-sub {
+  margin-top: var(--space-3xs);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
 .modal-label {
-  margin-top: var(--space-md);
-  padding-bottom: var(--space-xs);
+  margin-top: var(--space-sm);
+  padding-bottom: 6px;
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .label-note {
-  margin-left: var(--space-md);
+  margin-left: var(--space-sm);
   font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
-.guide-list {
+/* Cards: two columns of steps, three of extras; one column on narrow windows. */
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.guide-row {
+.guide-grid-extras {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.guide-card {
   display: grid;
-  grid-template-columns: 1.5rem 11.5rem minmax(0, 1fr) 13.5rem;
-  gap: var(--space-md);
-  align-items: baseline;
-  padding: var(--space-2xs) 0;
-  border-top: var(--rule-hair) solid var(--glass-line);
-  white-space: nowrap;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: var(--space-sm);
+  align-items: start;
+  padding: 6px var(--space-sm);
+  border: var(--rule-hair) solid var(--glass-line);
+  border-radius: var(--radius-control);
+  background: var(--glass-fill);
+  transition:
+    border-color var(--dur-micro) var(--ease-out),
+    background-color var(--dur-micro) var(--ease-out);
 }
 
 .guide-num {
-  font: 400 var(--text-sm) / 1 var(--font-mono);
-  color: var(--color-muted);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: oklch(100% 0 0 / 0.07);
+  font-size: var(--text-xs);
+  color: var(--color-ink-2);
+}
+
+.guide-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.guide-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  white-space: nowrap;
 }
 
 .guide-name {
@@ -564,24 +776,54 @@ body.is-intro .camera-widget {
 }
 
 .guide-how {
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-wrap: pretty;
   color: var(--color-ink-2);
 }
 
 .guide-purpose {
-  font-size: var(--text-sm);
+  margin-left: auto;
+  font-size: var(--text-xs);
   color: var(--color-muted);
 }
 
-.guide-row.is-current .guide-num,
-.guide-row.is-current .guide-name {
+.guide-card[data-state='done'] .guide-num {
+  background: var(--color-accent-dim);
   color: var(--color-accent);
+}
+
+.guide-card[data-state='done'] .guide-name {
+  color: var(--color-ink-2);
+}
+
+.guide-card[data-state='current'] {
+  border-color: var(--color-accent-line);
+  background: linear-gradient(160deg, oklch(86% 0.1 215 / 0.12), transparent 70%), var(--glass-fill);
+}
+
+.guide-card[data-state='current'] .guide-num {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.guide-card[data-state='current'] .guide-name {
+  color: var(--color-accent);
+}
+
+.guide-card[data-state='locked'] {
+  opacity: 0.6;
+}
+
+.guide-card[data-state='open'] .guide-num {
+  color: var(--color-live);
 }
 
 .author {
   display: flex;
   align-items: center;
   gap: var(--space-md);
-  margin-top: var(--space-md);
+  margin-top: var(--space-sm);
   padding: var(--space-xs) 0;
   border-top: var(--rule-hair) solid var(--glass-line);
   font-size: var(--text-sm);
@@ -740,13 +982,9 @@ body.is-intro .camera-widget {
     max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom) - 2.5rem);
   }
 
-  .guide-row {
-    grid-template-columns: 1.5rem 11.5rem minmax(0, 1fr);
-    row-gap: 0;
-  }
-
-  .guide-purpose {
-    grid-column: 3;
+  .guide-grid,
+  .guide-grid-extras {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -819,20 +1057,26 @@ body.is-intro .camera-widget {
     padding-inline: var(--space-md);
   }
 
-  .guide-row {
-    grid-template-columns: 1.5rem minmax(0, 1fr);
-    column-gap: var(--space-xs);
+  .guide-grid,
+  .guide-grid-extras {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .modal-sub {
     white-space: normal;
   }
 
-  .guide-how,
-  .guide-purpose {
-    grid-column: 2;
+  .guide-how {
+    text-wrap: pretty;
   }
 
-  .guide-how,
+  .guide-head {
+    flex-wrap: wrap;
+  }
+
   .guide-purpose {
-    text-wrap: pretty;
+    flex-basis: 100%;
+    margin-left: 0;
   }
 
   .modal-label {
@@ -866,7 +1110,7 @@ body.is-intro .camera-widget {
 }
 
 /* Button labels change with the camera state; they never push the button wider. */
-.tab-actions .btn > span:last-child {
+.tab-actions .btn > span:not(.icon-slot, .theme-swatch) {
   min-width: 0;
   padding-block: 0.25em;
   overflow: hidden;

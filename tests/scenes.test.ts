@@ -37,7 +37,7 @@ import {
 } from '../src/scenes/treeLayer';
 import { StateMachine } from '../src/stateMachine';
 import { COLOR_THEMES } from '../src/types';
-import { AURORA_CLEAR, auroraMask } from '../src/scenes/auroraLayer';
+import { AURORA_CLEAR, AURORA_CLEAR_FLOOR, auroraMask } from '../src/scenes/auroraLayer';
 import {
   METEOR_FIRST,
   METEOR_FLOOR,
@@ -45,10 +45,12 @@ import {
   METEOR_GAP_MIN,
   meteorAt,
   meteorSchedule,
-  ORION_HEIGHT,
-  ORION_LINES,
-  ORION_STARS,
-  orionLayout,
+  CONSTELLATION_HEIGHT,
+  CONSTELLATIONS,
+  constellationLayout,
+  constellationSlots,
+  ORION,
+  pickConstellations,
 } from '../src/scenes/constellationLayer';
 import { buildGifts, GIFT_MAX, GIFT_MIN, GIFT_PALETTE, giftRadius, giftsOverlap } from '../src/scenes/giftsLayer';
 import {
@@ -265,8 +267,8 @@ describe('sky and ground', () => {
     expect(moonShade(0.6, 0.3).body).toBeGreaterThan(0.3);
     // The bitten-out part of the disc is empty.
     expect(moonShade(-0.5, -0.3).body).toBe(0);
-    expect(moonShade(1.4, 0).halo).toBeGreaterThan(0);
-    expect(moonShade(3, 0)).toEqual({ body: 0, halo: 0 });
+    expect(moonShade(1.4, 0)).toEqual({ body: 0 });
+    expect(moonShade(3, 0)).toEqual({ body: 0 });
   });
 
   it('lays the ground as rings of glyphs, only as far as it has spread', () => {
@@ -493,20 +495,38 @@ describe('aurora (step 6)', () => {
     expect(sm.getProgress().aurora).toBe(1);
   });
 
-  it('keeps the upper middle clear and stays in the upper half', () => {
-    expect(auroraMask(AURORA_CLEAR.x, AURORA_CLEAR.y)).toBe(0);
-    expect(auroraMask(0.32, 0.2)).toBe(0);
+  it('dims behind the figures and stays in the upper half', () => {
+    expect(auroraMask(AURORA_CLEAR.x, AURORA_CLEAR.y)).toBeCloseTo(AURORA_CLEAR_FLOOR, 6);
+    expect(auroraMask(0.32, 0.2)).toBeCloseTo(AURORA_CLEAR_FLOOR, 6);
     expect(auroraMask(0.9, 0.3)).toBe(1);
     expect(auroraMask(0.9, 0.55)).toBe(0);
   });
 });
 
-describe('Orion (step 7)', () => {
-  it('has 10 stars, each named once, and 8 lines between different stars in the given order', () => {
-    expect(ORION_STARS).toHaveLength(10);
-    expect(new Set(ORION_STARS.map((s) => s.name)).size).toBe(10);
-    const name = (i: number) => ORION_STARS[i].name;
-    expect(ORION_LINES.map(([a, b]) => `${name(a)}-${name(b)}`)).toEqual([
+describe('constellations (step 7)', () => {
+  it('has a pool of 11 figures, each with named stars and lines between different stars', () => {
+    expect(CONSTELLATIONS).toHaveLength(11);
+    expect(new Set(CONSTELLATIONS.map((c) => c.name)).size).toBe(11);
+    for (const c of CONSTELLATIONS) {
+      expect(new Set(c.stars.map((st) => st.name)).size).toBe(c.stars.length);
+      expect(c.lines.length).toBeGreaterThan(0);
+      for (const [a, b] of c.lines) {
+        expect(c.stars[a]).toBeDefined();
+        expect(c.stars[b]).toBeDefined();
+        expect(a).not.toBe(b);
+      }
+      for (const st of c.stars) {
+        expect(st.mag).toBeGreaterThanOrEqual(0);
+        expect(st.mag).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('keeps Orion as given: 10 stars, 8 lines in order, the belt rising to the right', () => {
+    const stars = ORION.stars;
+    expect(stars).toHaveLength(10);
+    const name = (i: number) => stars[i].name;
+    expect(ORION.lines.map(([a, b]) => `${name(a)}-${name(b)}`)).toEqual([
       'Meissa-Betelgeuse',
       'Meissa-Bellatrix',
       'Betelgeuse-Alnitak',
@@ -516,63 +536,96 @@ describe('Orion (step 7)', () => {
       'Alnitak-Saiph',
       'Mintaka-Rigel',
     ]);
-    for (const [a, b] of ORION_LINES) {
-      expect(a).toBeGreaterThanOrEqual(0);
-      expect(b).toBeGreaterThanOrEqual(0);
-      expect(a).not.toBe(b);
-    }
-  });
-
-  it('keeps the figure in the upper sky, clear of the side tab, the moon, the tree and the aurora', () => {
-    // Side tab: 16 rem (256 px) from a 16 px inset; the figure stays 24 px off its right edge.
-    const tabRight = 16 + 256;
-    for (const [w, h] of [
-      [1280, 720],
-      [1366, 768],
-      [1920, 1080],
-    ]) {
-      const pts = orionLayout(w, h);
-      const xs = pts.map((p) => p.x);
-      const ys = pts.map((p) => p.y);
-      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(ORION_HEIGHT * h, 6);
-      expect((Math.min(...xs) + Math.max(...xs)) / 2 / w).toBeCloseTo(0.4, 6);
-      expect((Math.min(...ys) + Math.max(...ys)) / 2 / h).toBeCloseTo(0.2, 6);
-      expect(Math.min(...xs)).toBeGreaterThanOrEqual(tabRight + 24);
-      expect(Math.max(...ys)).toBeLessThan(h / 2);
-      expect(Math.min(...ys)).toBeGreaterThan(0);
-      // Well left of the tree's middle line and of the moon's halo.
-      expect(Math.max(...xs)).toBeLessThan(w / 2 - 60);
-      expect(Math.max(...xs)).toBeLessThan(0.84 * w - 0.072 * Math.min(w, h) * 2.4);
-      for (const p of pts) expect(auroraMask(p.x / w, p.y / h)).toBe(0);
-    }
-  });
-
-  it('shows Betelgeuse upper left, Rigel lower right, the belt rising to the right', () => {
-    const at = (n: string) => ORION_STARS.find((s) => s.name === n)!;
+    const at = (n: string) => stars.find((st) => st.name === n)!;
     expect(at('Betelgeuse').x).toBeLessThan(at('Bellatrix').x);
-    expect(at('Betelgeuse').y).toBeLessThan(at('Alnitak').y);
     expect(at('Rigel').x).toBeGreaterThan(at('Saiph').x);
     expect(at('Alnitak').y).toBeGreaterThan(at('Alnilam').y);
     expect(at('Alnilam').y).toBeGreaterThan(at('Mintaka').y);
   });
 
+  it('picks different figures each time', () => {
+    let seed = 1;
+    const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const seen = new Set<number>();
+    for (let k = 0; k < 40; k++) {
+      const pick = pickConstellations(rng, 2);
+      expect(pick).toHaveLength(2);
+      expect(pick[0]).not.toBe(pick[1]);
+      pick.forEach((i) => seen.add(i));
+    }
+    expect(seen.size).toBe(CONSTELLATIONS.length);
+  });
+
+  it('shows two figures on wide windows and one on portrait windows', () => {
+    for (const [w, h] of [
+      [1280, 720],
+      [1366, 768],
+      [1920, 1080],
+      [1024, 600],
+      [812, 375],
+    ]) {
+      expect(constellationSlots(w, h)).toHaveLength(2);
+    }
+    expect(constellationSlots(375, 812)).toHaveLength(1);
+    expect(constellationSlots(768, 1024)).toHaveLength(1);
+  });
+
+  it('keeps every figure in the upper sky, clear of the side tab, the tree, the moon and each other', () => {
+    // Side tab: 16 rem (256 px) from a 16 px inset; figures stay 24 px off its right edge.
+    const tabRight = 16 + 256;
+    for (const [w, h] of [
+      [1280, 720],
+      [1366, 768],
+      [1920, 1080],
+      [1024, 600],
+      [375, 812],
+    ]) {
+      const slots = constellationSlots(w, h);
+      const moonLeft = 0.84 * w - 0.072 * Math.min(w, h) * 1.6;
+      const boxes = slots.map((slot) => {
+        let x0 = Infinity;
+        let x1 = -Infinity;
+        for (const c of CONSTELLATIONS) {
+          const pts = constellationLayout(c, slot);
+          const xs = pts.map((p) => p.x);
+          const ys = pts.map((p) => p.y);
+          expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(CONSTELLATION_HEIGHT * h + 1e-6);
+          expect(Math.max(...ys)).toBeLessThan(0.34 * h);
+          expect(Math.min(...ys)).toBeGreaterThan(0.06 * h);
+          expect(Math.max(...xs)).toBeLessThan(moonLeft);
+          if (w > 640) expect(Math.min(...xs)).toBeGreaterThanOrEqual(tabRight + 24);
+          else expect(Math.min(...xs)).toBeGreaterThanOrEqual(24);
+          x0 = Math.min(x0, ...xs);
+          x1 = Math.max(x1, ...xs);
+        }
+        return { x0, x1 };
+      });
+      if (boxes.length === 2) {
+        // Left of the crown, right of the crown (about 0.083 h each side of the middle there).
+        expect(boxes[0].x1).toBeLessThan(w / 2 - 0.083 * h);
+        expect(boxes[1].x0).toBeGreaterThan(w / 2 + 0.083 * h);
+      }
+    }
+  });
+
   it('puts the stars in the star field from step 0, a little brighter than most', () => {
-    const pts = orionLayout(1280, 720).map((p, i) => ({ x: p.x / 1280, y: p.y / 720, mag: ORION_STARS[i].mag }));
+    const [slot] = constellationSlots(1280, 720);
+    const pts = constellationLayout(ORION, slot).map((p, i) => ({ x: p.x / 1280, y: p.y / 720, mag: ORION.stars[i].mag }));
     const stars = createStarField(2412, pts, SKY_STAR_COUNT, 1280 / 720);
     const figure = stars.slice(SKY_STAR_COUNT);
     expect(figure).toHaveLength(10);
     for (let i = 0; i < 10; i++) expect(figure[i]).toMatchObject({ x: pts[i].x, y: pts[i].y });
     for (const f of figure) expect(f.brightness).toBeGreaterThanOrEqual(0.72);
     // No regular star crowds a figure star.
-    for (const s of stars.slice(0, SKY_STAR_COUNT)) {
-      for (const f of figure) expect(Math.hypot((s.x - f.x) * (1280 / 720), s.y - f.y)).toBeGreaterThan(0.029);
+    for (const st of stars.slice(0, SKY_STAR_COUNT)) {
+      for (const f of figure) expect(Math.hypot((st.x - f.x) * (1280 / 720), st.y - f.y)).toBeGreaterThan(0.029);
     }
   });
 
   it('lights the stars, then draws the lines one after another within 3 seconds', () => {
     expect(constellationGlow(0)).toBe(0);
     expect(constellationGlow(CONSTELLATION_SECONDS)).toBe(1);
-    const n = ORION_LINES.length;
+    const n = ORION.lines.length;
     for (let i = 0; i < n; i++) {
       expect(constellationLine(0, i, n)).toBe(0);
       expect(constellationLine(CONSTELLATION_SECONDS, i, n)).toBe(1);

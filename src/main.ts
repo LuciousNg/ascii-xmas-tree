@@ -10,7 +10,7 @@ import { GestureRecorder, Recording } from './gestureRecorder';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
-import { FINAL_STATE, StateId } from './types';
+import { COLOR_THEMES, FINAL_STATE, LAST_SEQUENTIAL_STATE, StateId } from './types';
 import { EXTRA_GUIDE, EXTRAS_UNLOCK_NOTE, GuideEntry, STEP_GUIDE, StepWithGesture } from './gestureGuide';
 import {
   ICON_CAMERA,
@@ -22,7 +22,7 @@ import {
   ICON_SOUND_ON,
   ICON_THEME,
 } from './ui/icons';
-import { buildPanelView } from './ui/panelModel';
+import { buildPanelView, easeHold, guideCardState } from './ui/panelModel';
 
 type IconName = 'sound-on' | 'sound-off' | 'list' | 'theme' | 'camera' | 'chevron' | 'replay' | 'close';
 
@@ -54,28 +54,30 @@ function fillIcons(): void {
   });
 }
 
+/** One card of the gesture list: a number badge, the name with what it does, how to make it. */
 function guideItem(entry: GuideEntry, num: string): HTMLLIElement {
   const li = document.createElement('li');
-  li.className = 'guide-row';
-  const parts: Array<[string, string]> = [
-    ['guide-num', num],
-    ['guide-name', entry.name],
-    ['guide-how', entry.how],
-    ['guide-purpose', entry.purpose],
-  ];
-  for (const [cls, text] of parts) {
+  li.className = 'guide-card';
+  const span = (cls: string, text: string, wrap = false) => {
     const el = document.createElement('span');
     el.className = cls;
     el.textContent = text;
-    // On a phone the row stacks and these may take two lines; on wider windows they stay on one.
-    if (cls === 'guide-how' || cls === 'guide-purpose') el.dataset.wrap = '';
-    li.appendChild(el);
-  }
+    if (wrap) el.dataset.wrap = '';
+    return el;
+  };
+  li.appendChild(span('guide-num num', num));
+  const body = document.createElement('div');
+  body.className = 'guide-body';
+  const head = document.createElement('div');
+  head.className = 'guide-head';
+  head.append(span('guide-name', entry.name), span('guide-purpose', entry.purpose));
+  body.append(head, span('guide-how', entry.how, true));
+  li.appendChild(body);
   return li;
 }
 
 interface GestureListRefs {
-  open(currentNext: number | null): void;
+  open(state: StateId): void;
 }
 
 function createGestureList(): GestureListRefs {
@@ -89,7 +91,17 @@ function createGestureList(): GestureListRefs {
     steps.appendChild(li);
     return { id: Number(id), li };
   });
-  EXTRA_GUIDE.forEach((entry) => extras.appendChild(guideItem(entry, '+')));
+  const extraItems = EXTRA_GUIDE.map((entry) => {
+    const li = guideItem(entry, '+');
+    extras.appendChild(li);
+    return li;
+  });
+  const sub = byId('gesture-list-sub');
+  const mark = (li: HTMLElement, st: 'done' | 'current' | 'todo' | 'locked' | 'open') => {
+    li.dataset.state = st;
+    if (st === 'current') li.setAttribute('aria-current', 'step');
+    else li.removeAttribute('aria-current');
+  };
 
   let opener: HTMLElement | null = null;
   const close = () => {
@@ -118,12 +130,10 @@ function createGestureList(): GestureListRefs {
   });
 
   return {
-    open(currentNext) {
-      for (const { id, li } of stepItems) {
-        li.classList.toggle('is-current', id === currentNext);
-        if (id === currentNext) li.setAttribute('aria-current', 'step');
-        else li.removeAttribute('aria-current');
-      }
+    open(state) {
+      for (const { id, li } of stepItems) mark(li, guideCardState(id, state));
+      for (const li of extraItems) mark(li, state >= LAST_SEQUENTIAL_STATE ? 'open' : 'locked');
+      sub.textContent = state >= FINAL_STATE ? `Đã xong cả ${FINAL_STATE} bước` : `Đã xong ${state}/${FINAL_STATE} bước`;
       opener = document.activeElement as HTMLElement | null;
       modal.hidden = false;
       byId('gesture-list-close').focus();
@@ -137,6 +147,7 @@ interface SidePanelRefs {
   cameraBtnText: HTMLElement;
   statusEl: HTMLElement;
   holdFillEl: HTMLElement;
+  holdEl: HTMLElement;
   setSound(on: boolean): void;
 }
 
@@ -163,22 +174,31 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
   if (window.matchMedia('(max-width: 40rem), (max-height: 30rem)').matches) setOpen(false);
 
   const stepCountEl = byId('tab-step-count');
-  const stepFillEl = byId('step-fill');
   const stepSlotEl = byId('step-slot');
+  const pips = [...stepSlotEl.querySelectorAll<HTMLElement>('.step-pip')];
+  const nextNumEl = byId('tab-next-num');
+  const nextCardEl = byId('next-card');
+  const swatchEl = byId('theme-swatch');
 
   const render = () => {
     const state = stateMachine.getState();
     const view = buildPanelView(state, stateMachine.getTheme());
     doneEl.textContent = view.done;
     stepCountEl.textContent = `${state}/${FINAL_STATE}`;
-    stepFillEl.style.transform = `scaleX(${state / FINAL_STATE})`;
+    pips.forEach((pip, i) => {
+      pip.classList.toggle('is-done', i < state);
+      pip.classList.toggle('is-next', i === state);
+    });
     stepSlotEl.setAttribute('aria-valuenow', String(state));
     nextNameEl.textContent = view.next ? view.next.name : 'Đã xong tất cả các bước';
+    nextNumEl.textContent = view.next ? String(state + 1) : '';
     nextHowEl.textContent = view.next?.how ?? '';
+    nextCardEl.classList.toggle('is-finished', !view.next);
     noteEl.textContent = view.note;
     byId('hold-slot').hidden = !view.next;
     themeBtn.disabled = !view.themeEnabled;
     themeBtn.title = view.themeTitle;
+    swatchEl.style.background = COLOR_THEMES[stateMachine.getTheme()].outer;
   };
   stateMachine.subscribe(render);
   stateMachine.subscribeTheme(render);
@@ -187,7 +207,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     stateMachine.changeThemeManually();
   });
   byId('btn-list').addEventListener('click', () => {
-    gestureList.open(stateMachine.getNextStep());
+    gestureList.open(stateMachine.getState());
   });
 
   const soundIcon = soundBtn.querySelector('.icon-slot')!;
@@ -197,6 +217,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     cameraBtnText: byId('btn-camera-text'),
     statusEl: byId('tab-status'),
     holdFillEl: byId('hold-fill'),
+    holdEl: byId('hold-slot'),
     setSound(on) {
       soundBtn.classList.toggle('is-on', on);
       soundBtn.setAttribute('aria-pressed', String(on));
@@ -235,7 +256,7 @@ function bootstrap(): void {
   let recordNote = '';
 
   const panel = createSidePanel(stateMachine, createGestureList());
-  const { cameraBtn, cameraBtnText, statusEl: liveStatusEl, holdFillEl } = panel;
+  const { cameraBtn, cameraBtnText, statusEl: liveStatusEl, holdFillEl, holdEl } = panel;
 
   const keyboard = new KeyboardController({
     onReset: () => stateMachine.reset(),
@@ -271,6 +292,9 @@ function bootstrap(): void {
     reset: () => stateMachine.reset(),
     progress: () => ({ ...stateMachine.getProgress() }),
     stats: () => renderer.getStats(),
+    /** Step 7 figures in the sky now (names, star positions in CSS px), and a way to pick them. */
+    sky: () => renderer.getConstellations(),
+    setConstellations: (ids: number[]) => renderer.setConstellations(Array.isArray(ids) ? ids : []),
   };
   const hookWindow = window as unknown as { __xmasTest?: typeof testHook };
   function syncTestHook(): void {
@@ -300,8 +324,28 @@ function bootstrap(): void {
     statusGesture.title = statusGesture.textContent;
     statusRecordRow.hidden = !recordNote;
     statusRecord.textContent = recordNote;
-    holdFillEl.style.transform = `scaleX(${running ? (latestOutput?.progress ?? 0) : 0})`;
+    holdTarget = running ? (latestOutput?.progress ?? 0) : 0;
   };
+
+  // The hold meter follows the recognizer smoothly (eased every frame, not stepped at the
+  // camera's rate), and flashes full for a moment when a step is confirmed.
+  let holdTarget = 0;
+  let holdShown = 0;
+  let holdFlashUntil = 0;
+  let lastStepState = stateMachine.getState();
+  const updateHoldMeter = (dt: number, now: number) => {
+    const flashing = now < holdFlashUntil;
+    holdShown = flashing ? 1 : easeHold(holdShown, holdTarget, dt);
+    holdFillEl.style.transform = `translateX(${(holdShown - 1) * 100}%)`;
+    holdEl.classList.toggle('is-active', holdShown > 0.01);
+    holdEl.classList.toggle('is-full', flashing || holdShown > 0.995);
+  };
+  stateMachine.subscribe(() => {
+    const state = stateMachine.getState();
+    if (state > lastStepState) holdFlashUntil = performance.now() + 450;
+    else holdFlashUntil = 0;
+    lastStepState = state;
+  });
 
   // Any state change (gesture, reset, debug key) restarts gesture tracking.
   stateMachine.subscribe(() => {
@@ -398,6 +442,7 @@ function bootstrap(): void {
     fps = fps * 0.92 + (1000 / dtMs) * 0.08;
 
     stateMachine.update(dt);
+    updateHoldMeter(dt, now);
     renderer.render(dt, stateMachine.getProgress(), stateMachine.getTheme(), stateMachine.getSprinkleX());
 
     const sceneStats = renderer.getStats();

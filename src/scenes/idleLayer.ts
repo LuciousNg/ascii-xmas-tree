@@ -85,17 +85,16 @@ export function starGlyph(star: SkyStar): string {
 
 /**
  * The crescent moon at a point given in moon radii from its center (x right, y down).
- * `body` is 0 outside the crescent and up to 1 on its brightest part; `halo` is the faint
- * glow ring around it, 0..1.
+ * `body` is 0 outside the crescent and up to 1 on its brightest part. The glow around it is
+ * painted smoothly on the backdrop by the renderer.
  */
-export function moonShade(nx: number, ny: number): { body: number; halo: number } {
+export function moonShade(nx: number, ny: number): { body: number } {
   const d = Math.hypot(nx, ny);
   const cut = Math.hypot(nx + 0.48, ny + 0.24);
   if (d <= 1 && cut > 0.9) {
     // Brightest in the middle of the crescent, darker toward both edges.
     const thick = Math.min(1 - d, cut - 0.9);
-    return { body: Math.min(1, 0.35 + thick * 3.2 + 0.25 * Math.max(0, nx)), halo: 0 };
+    return { body: Math.min(1, 0.35 + thick * 3.2 + 0.25 * Math.max(0, nx)) };
   }
-  if (d > 1 && d < 2.3) return { body: 0, halo: Math.pow((2.3 - d) / 1.3, 1.6) };
-  return { body: 0, halo: 0 };
+  return { body: 0 };
 }

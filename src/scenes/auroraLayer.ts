@@ -10,11 +10,18 @@ import { mulberry32 } from './random';
 
 /** Screen fractions (y from the top): the aurora stays above this line. */
 export const AURORA_BOTTOM = 0.5;
+/** An ellipse of sky (window fractions) where the curtain fades out softly. */
+export interface ClearArea {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
 /**
- * Upper middle of the sky kept clear for Orion (step 7, box centered 40% across, 20% down,
- * 22% of the window tall). The curtain fades out softly inside this ellipse.
+ * Default clear patch, left of the tree's top. The renderer replaces the list with one ellipse
+ * per patch of sky kept for the step 7 figures (`constellationSlots`).
  */
-export const AURORA_CLEAR = { x: 0.4, y: 0.2, rx: 0.15, ry: 0.17 } as const;
+export const AURORA_CLEAR: ClearArea = { x: 0.34, y: 0.2, rx: 0.17, ry: 0.19 };
 /** Strongest opacity of the curtain: the stars behind must still show through. */
 export const AURORA_MAX_ALPHA = 0.6;
 
@@ -47,13 +54,18 @@ export const AURORA_BANDS: readonly AuroraBand[] = [
   { x0: -0.06, x1: 0.2, y0: 0.15, y1: 0.11, amp: 0.016, waves: 2.4, speed: 0.24, phase: 5.2, height: 0.08, strength: 0.45 },
 ];
 
-/** 0 inside the clear area and below AURORA_BOTTOM, 1 where the aurora may show fully. */
-export function auroraMask(x: number, y: number): number {
-  const c = AURORA_CLEAR;
-  const e = Math.hypot((x - c.x) / c.rx, (y - c.y) / c.ry);
-  const clear = e <= 0.7 ? 0 : e >= 1.15 ? 1 : (e - 0.7) / 0.45;
+/** Share of the curtain left inside a clear area: dimmed behind the figures, not cut out. */
+export const AURORA_CLEAR_FLOOR = 0.3;
+
+/** AURORA_CLEAR_FLOOR inside a clear area, 0 below AURORA_BOTTOM, 1 where the aurora may show fully. */
+export function auroraMask(x: number, y: number, clears: readonly ClearArea[] = [AURORA_CLEAR]): number {
+  let clear = 1;
+  for (const c of clears) {
+    const e = Math.hypot((x - c.x) / c.rx, (y - c.y) / c.ry);
+    clear = Math.min(clear, e <= 0.7 ? 0 : e >= 1.15 ? 1 : (e - 0.7) / 0.45);
+  }
   const low = y >= AURORA_BOTTOM ? 0 : y <= AURORA_BOTTOM - 0.1 ? 1 : (AURORA_BOTTOM - y) / 0.1;
-  return clear * clear * (3 - 2 * clear) * low;
+  return (AURORA_CLEAR_FLOOR + (1 - AURORA_CLEAR_FLOOR) * clear * clear * (3 - 2 * clear)) * low;
 }
 
 /** Fades the band in and out at its two ends. */
@@ -151,6 +163,9 @@ export class AuroraCurtain {
     this.ctx = this.canvas.getContext('2d')!;
   }
 
+  /** Patches of sky the curtain keeps clear. */
+  public clears: readonly ClearArea[] = [AURORA_CLEAR];
+
   /** Size for a window of width x height CSS px, one curtain pixel per `div` px. */
   public resize(width: number, height: number, div: number): void {
     const w = Math.max(8, Math.ceil(width / div));
@@ -208,7 +223,7 @@ export class AuroraCurtain {
           data[k + 3] = 0;
           continue;
         }
-        const alpha = Math.min(1, sum * 1.35) * AURORA_MAX_ALPHA * strength * auroraMask((c + 0.5) / w, y);
+        const alpha = Math.min(1, sum * 1.35) * AURORA_MAX_ALPHA * strength * auroraMask((c + 0.5) / w, y, this.clears);
         data[k] = cr / sum;
         data[k + 1] = cg / sum;
         data[k + 2] = cb / sum;

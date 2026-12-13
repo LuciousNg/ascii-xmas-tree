@@ -39,10 +39,14 @@ export const GESTURE_CONFIG = {
   // Extra: V sign
   victoryRearmMs: 300,
 
-  // Extra: sprinkle snow
+  // Extra: sprinkle snow. Hand raised (wrist above this Y), at least this many fingers not
+  // folded, and either the fingers point down (wrist -> middle knuckle, vertical part of the unit
+  // vector) or the palm lies flat facing down (palm normal, vertical part, from MediaPipe depth).
   sprinkleHoldMs: 300,
-  sprinkleWristMaxY: 0.5,
-  sprinkleDownMin: 0.35,
+  sprinkleWristMaxY: 0.6,
+  sprinkleDownMin: 0.25,
+  sprinkleLooseMin: 2,
+  sprinkleFlatMin: 0.6,
 
   // Extra: shake wrist to spin the tree
   spinWindowMs: 2000,

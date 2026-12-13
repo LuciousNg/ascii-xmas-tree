@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { EXTRA_GUIDE, STEP_GUIDE } from '../src/gestureGuide';
-import { buildPanelView, isThemeButtonEnabled } from '../src/ui/panelModel';
+import { buildPanelView, easeHold, guideCardState, isThemeButtonEnabled } from '../src/ui/panelModel';
 import { COLOR_THEMES, ColorThemeId, StateId } from '../src/types';
 
 const ALL_STATES: StateId[] = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -71,5 +71,37 @@ describe('panel view', () => {
     for (const state of [0, 1, 2, 3, 4, 5] as StateId[]) expect(buildPanelView(state, 0).note).toBe('');
     expect(buildPanelView(6, 0).note).not.toBe('');
     expect(buildPanelView(7, 0).note).not.toBe('');
+  });
+});
+
+describe('gesture list cards', () => {
+  it('marks the done steps, the next one, and the ones ahead', () => {
+    expect(guideCardState(1, 0)).toBe('current');
+    expect(guideCardState(2, 0)).toBe('todo');
+    expect(guideCardState(3, 3)).toBe('done');
+    expect(guideCardState(4, 3)).toBe('current');
+    for (let s = 1; s <= 7; s++) expect(guideCardState(s, 7)).toBe('done');
+  });
+});
+
+describe('hold meter', () => {
+  it('rises smoothly, without overshoot, and settles exactly', () => {
+    let v = 0;
+    const seen: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      v = easeHold(v, 0.5, 1 / 60);
+      seen.push(v);
+    }
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+    expect(Math.max(...seen)).toBeLessThanOrEqual(0.5);
+    expect(v).toBe(0.5);
+    // A single frame moves only part of the way, so a jump in the camera's value is not a jump on screen.
+    expect(easeHold(0, 1, 1 / 60)).toBeLessThan(0.3);
+  });
+
+  it('falls back to empty when the hand lets go', () => {
+    let v = 1;
+    for (let i = 0; i < 90; i++) v = easeHold(v, 0, 1 / 60);
+    expect(v).toBe(0);
   });
 });
