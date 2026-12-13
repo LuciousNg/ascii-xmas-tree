@@ -10,7 +10,7 @@ import { GestureRecorder, Recording } from './gestureRecorder';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
-import { FINAL_STATE } from './types';
+import { FINAL_STATE, StateId } from './types';
 import { EXTRA_GUIDE, EXTRAS_UNLOCK_NOTE, GuideEntry, STEP_GUIDE, StepWithGesture } from './gestureGuide';
 import {
   ICON_CAMERA,
@@ -239,7 +239,10 @@ function bootstrap(): void {
 
   const keyboard = new KeyboardController({
     onReset: () => stateMachine.reset(),
-    onToggleDebug: () => debugPanel.toggle(),
+    onToggleDebug: () => {
+      debugPanel.toggle();
+      syncTestHook();
+    },
     isDebugOn: () => debugPanel.isVisible(),
     onDebugState: (id) => stateMachine.debugSetState(id),
     onRecord: () => {
@@ -257,6 +260,23 @@ function bootstrap(): void {
       updateLiveStatusLine();
     },
   });
+
+  // Test hook for scripts (scripts/check-scenes.mjs): present only while the debug panel is on.
+  // It stands in for the hands: steps, the sprinkle position (0..1, mirrored), the spin shake.
+  const testHook = {
+    setState: (id: StateId) => stateMachine.debugSetState(id),
+    setSprinkle: (x: number | null) => stateMachine.setSprinkle(typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : null),
+    setSpinning: (on: boolean) => stateMachine.setSpinning(on),
+    changeTheme: () => stateMachine.changeThemeManually(),
+    reset: () => stateMachine.reset(),
+    progress: () => ({ ...stateMachine.getProgress() }),
+    stats: () => renderer.getStats(),
+  };
+  const hookWindow = window as unknown as { __xmasTest?: typeof testHook };
+  function syncTestHook(): void {
+    if (debugPanel.isVisible()) hookWindow.__xmasTest = testHook;
+    else delete hookWindow.__xmasTest;
+  }
 
   let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Chưa bật', handCount: 0 };
   let latestOutput: ControllerOutput | null = null;

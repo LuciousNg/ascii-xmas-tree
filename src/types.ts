@@ -59,7 +59,16 @@ export interface SceneProgress {
   aurora: number;
   /** Seconds since step 6 started. */
   auroraTime: number;
+  /** Constellation presence: 1 from step 7, fades out on reset. */
   sky: number;
+  /** Seconds since step 7 started (lines, shooting stars). */
+  skyTime: number;
   snowIntensity: number;
+  /** Spin level 0..1 (see spinLevel): 0 is one turn in 20 s, 1 one turn in 4 s. */
   spin: number;
+  /** Theme the tree is turning away from, and how far the new one has spread from the tip, 0..1. */
+  themeFrom: number;
+  themeSpread: number;
+  /** Bumped by every reset, so the renderer drops its loose particles. */
+  resetCount: number;
 }

@@ -1,4 +1,4 @@
-// Scene screenshots for steps 0-6.
+// Scene screenshots for steps 0-7 and the extra gestures (sprinkle, spin, color change).
 // Starts Vite, opens the page in headless Chromium with a fake clock (so every shot lands on
 // the same moment of each animation), jumps between steps with the debug keys and saves
 // shots/scene-<size>-<moment>.png. Also checks that the page never scrolls.
@@ -14,6 +14,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const shotsDir = resolve(root, 'shots');
 const VIEWPORTS = [
   [1280, 720],
+  [1366, 768],
   [1920, 1080],
 ];
 
@@ -126,10 +127,74 @@ try {
       clip: { x: w * 0.6, y: 0, width: w * 0.4, height: h * 0.5 },
     });
 
-    // Step 7 is still a placeholder (G4b): only check it draws without errors.
-    for (const k of ['d', '7', 'd']) await page.keyboard.press(k);
-    await page.clock.runFor(4500);
-    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-7-giu-cho.png`) });
+    // Orion before step 7: its stars sit among the others, nothing joins them yet.
+    const box = await page.evaluate(async () => {
+      const { orionLayout } = await import('/src/scenes/constellationLayer.ts');
+      const pts = orionLayout(innerWidth, innerHeight);
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const tab = document.getElementById('side-tab').getBoundingClientRect();
+      return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys), tabRight: tab.right };
+    });
+    if (box.left < box.tabRight + 24) problems.push(`${w}x${h}: chòm sao cách tab ${Math.round(box.left - box.tabRight)}px (cần ít nhất 24px)`);
+    const orionClip = { x: box.left - 60, y: Math.max(0, box.top - 40), width: box.right - box.left + 120, height: box.bottom - box.top + 80 };
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-6-chom-sao.png`), clip: orionClip });
+
+    // The test hook exists only while the debug panel is on; keep a reference, then hide the panel.
+    await page.keyboard.press('d');
+    await page.evaluate(() => (window.__t = window.__xmasTest));
+    await page.keyboard.press('d');
+    const hook = (code, arg) => page.evaluate(code, arg);
+
+    // Step 7: the lines run (halfway), then the figure is complete.
+    await hook(() => window.__t.setState(7));
+    await page.clock.runFor(1500);
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-7-giua.png`) });
+    await page.clock.runFor(2000);
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-7-xong.png`) });
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-7-chom-sao.png`), clip: orionClip });
+
+    // A shooting star halfway through its flight.
+    const wait = await page.evaluate(async () => {
+      const { meteorSchedule } = await import('/src/scenes/constellationLayer.ts');
+      const now = window.__t.progress().skyTime;
+      const m = meteorSchedule(now + 60).find((x) => x.start > now);
+      return Math.round((m.start + m.duration * 0.45 - now) * 1000);
+    });
+    await page.clock.runFor(Math.max(16, wait));
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-7-sao-bang.png`) });
+
+    // Color change spreading from the tip (button and V sign take the same path), then done.
+    await hook(() => window.__t.changeTheme());
+    await page.clock.runFor(450);
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-mau-dang-lan.png`) });
+    await page.clock.runFor(900);
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-mau-xong.png`) });
+
+    // Sprinkled snow at 25% and 75% across, then the hand goes down.
+    for (const x of [0.25, 0.75]) {
+      await hook((v) => window.__t.setSprinkle(v), x);
+      await page.clock.runFor(3500);
+      await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-tuyet-${Math.round(x * 100)}.png`) });
+    }
+    await page.evaluate(() => window.__t.setSprinkle(null));
+
+    // Spinning fast with sparkles thrown off.
+    await page.evaluate(() => window.__t.setSpinning(true));
+    await page.clock.runFor(3000);
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-xoay.png`) });
+    const counts = await page.evaluate(() => window.__t.stats());
+    if (counts.sprinkleCount > 250 || counts.sparkCount > 60) problems.push(`${w}x${h}: quá nhiều hạt (${counts.sprinkleCount} tuyết, ${counts.sparkCount} hạt văng)`);
+    await page.evaluate(() => window.__t.setSpinning(false));
+
+    // Reset clears everything at once or within a fade.
+    await page.evaluate(() => window.__t.reset());
+    await page.clock.runFor(3000);
+    const after = await page.evaluate(() => ({ p: window.__t.progress(), s: window.__t.stats() }));
+    if (after.s.sprinkleCount || after.s.sparkCount || after.p.skyTime || after.p.spin || after.p.themeFrom) {
+      problems.push(`${w}x${h}: Chơi lại chưa xóa hết (${JSON.stringify({ tuyet: after.s.sprinkleCount, hat: after.s.sparkCount, sky: after.p.skyTime, spin: after.p.spin })})`);
+    }
+    await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-choi-lai.png`) });
 
     const scroll = await page.evaluate(() => {
       const d = document.documentElement;

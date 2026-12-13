@@ -7,7 +7,7 @@ import {
   SceneProgress,
   StateId,
 } from './types';
-import { auroraReveal, GROWTH_SECONDS, SPROUT_SECONDS } from './scenes/timeline';
+import { auroraReveal, GROWTH_SECONDS, spinLevel, SPROUT_SECONDS, THEME_SPREAD_SECONDS } from './scenes/timeline';
 
 type StateListener = (state: StateId) => void;
 type ThemeListener = (theme: ColorThemeId) => void;
@@ -34,8 +34,12 @@ function initialProgress(): SceneProgress {
     aurora: 0,
     auroraTime: 0,
     sky: 0,
+    skyTime: 0,
     snowIntensity: 0.06,
     spin: 0,
+    themeFrom: 0,
+    themeSpread: 1,
+    resetCount: 0,
   };
 }
 
@@ -128,6 +132,11 @@ export class StateMachine {
     this.lockedUntilMs = 0;
     this.sprinkleX = null;
     this.spinning = false;
+    const p = this.progress;
+    p.spin = 0;
+    p.themeFrom = 0;
+    p.themeSpread = 1;
+    p.resetCount++;
     if (this.currentTheme !== 0) {
       this.currentTheme = 0;
       this.emitTheme();
@@ -223,16 +232,27 @@ export class StateMachine {
       p.aurora = damp(p.aurora, 0, 1.6, clampedDt);
       if (p.aurora < 0.01) p.auroraTime = 0;
     }
-    p.sky = damp(p.sky, s >= 7 ? 1 : 0, 1.2, clampedDt);
+    if (s >= 7) {
+      p.sky = 1;
+      p.skyTime += clampedDt;
+    } else {
+      p.sky = damp(p.sky, 0, 2.2, clampedDt);
+      if (p.sky < 0.01) p.skyTime = 0;
+    }
     p.snowIntensity = damp(p.snowIntensity, s === 0 ? 0.06 : 0.22, 2.2, clampedDt);
-    p.spin = damp(p.spin, this.spinning ? 1 : 0, this.spinning ? 1.2 : 0.8, clampedDt);
+    p.spin = spinLevel(p.spin, this.spinning, clampedDt);
+    p.themeSpread = Math.min(1, p.themeSpread + clampedDt / THEME_SPREAD_SECONDS);
   }
 
   private lock(nowMs: number): void {
     this.lockedUntilMs = nowMs + GESTURE_CONFIG.stepCooldownMs;
   }
 
+  /** The new colors spread from the tip; a change halfway through starts from the colors mostly shown. */
   private cycleTheme(): void {
+    const p = this.progress;
+    if (p.themeSpread >= 0.5) p.themeFrom = this.currentTheme;
+    p.themeSpread = 0;
     this.currentTheme = ((this.currentTheme + 1) % COLOR_THEMES.length) as ColorThemeId;
     this.emitTheme();
   }

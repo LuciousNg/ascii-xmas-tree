@@ -9,6 +9,7 @@ import {
   bandEnvelope,
   createAuroraSparkles,
 } from './scenes/auroraLayer';
+import { METEOR_FLOOR, meteorAt, ORION_LINES, ORION_STARS, orionLayout } from './scenes/constellationLayer';
 import { CAM_DIST, Camera, CellGrid, hash01, KIND_OTHER, KIND_TREE, TILT } from './scenes/cellGrid';
 import { buildGifts, Gift, GIFT_PALETTE } from './scenes/giftsLayer';
 import {
@@ -24,12 +25,14 @@ import {
   TUFT_COLORS,
   TUFT_GLYPHS,
 } from './scenes/groundLayer';
-import { createStarField, MOON, moonShade, SKY_HORIZON, SKY_TOP, SkyStar, starGlyph, starLight } from './scenes/idleLayer';
+import { createStarField, MOON, moonShade, SKY_HORIZON, SKY_SEED, SKY_STAR_COUNT, SKY_TOP, SkyStar, starGlyph, starLight } from './scenes/idleLayer';
 import { LIGHT_PALETTE, LIGHT_TURNS, BULBS_PER_TURN, lightStringPoint } from './scenes/lightsLayer';
 import { mulberry32 } from './scenes/random';
-import { SNOW_LAYERS, SnowSystem } from './scenes/snowSystem';
+import { SNOW_LAYERS, SnowSystem, SPRINKLE_COLORS, SPRINKLE_GLYPHS, SPRINKLE_MAX, SPRINKLE_MAX_LOW } from './scenes/snowSystem';
 import { GLYPH_FONT_FAMILY, GlyphAtlas, glyphPx } from './scenes/spriteAtlas';
 import {
+  constellationGlow,
+  constellationLine,
   DROP_END,
   dropFall,
   giftAge,
@@ -41,6 +44,7 @@ import {
   RIPPLE_COUNT,
   rippleAlpha,
   rippleRadius,
+  rotationSpeed,
   smoothstep,
   SPROUT_SECONDS,
   sproutGrowth,
@@ -69,9 +73,6 @@ import {
 } from './scenes/treeLayer';
 import { COLOR_THEMES, ColorThemeId, SceneProgress } from './types';
 
-// One turn in 20 s normally, one turn in 4 s while the wrist shakes.
-const ROT_SPEED_BASE = (Math.PI * 2) / 20;
-const ROT_SPEED_FAST = (Math.PI * 2) / 4;
 
 /** Font size over cell height: glyphs nearly touch, like a dense terminal. */
 const GLYPH_SCALE = 1.2;
@@ -126,14 +127,15 @@ const AURORA_DIV = 8;
 const AURORA_DIV_LOW = 12;
 const AURORA_SPARKLES = 96;
 
-// Placeholder for step 7 (real constellation comes in G4): a few linked stars.
-const SKY_PLACEHOLDER: ReadonlyArray<readonly [number, number]> = [
-  [-0.05, 0.02],
-  [-0.025, -0.02],
-  [0, 0.01],
-  [0.025, -0.02],
-  [0.05, 0.02],
-];
+/** Constellation lines: pale warm white, about half opaque, with a soft halo. */
+const LINE_COLOR = '#FFF0C8';
+const LINE_ALPHA = 0.5;
+const METEOR_HEAD = '#FFF6D8';
+/** Spin sparkles: at most this many (fewer at low quality), each fading over SPARK_LIFE seconds. */
+const SPARKS_MAX = 60;
+const SPARKS_MAX_LOW = 36;
+const SPARK_LIFE = 1.2;
+const SPARK_COLORS = ['#FFFFFF', '#FFF1B8', '#D4F4FF'] as const;
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -172,6 +174,26 @@ export interface RendererStats {
   giftCells: number;
   /** Time spent on the aurora (curtain and sparkles), ms. */
   auroraMs: number;
+  /** Constellation lines and the shooting star, ms. */
+  skyMs: number;
+  /** Sprinkled snow (update and drawing), ms. */
+  sprinkleMs: number;
+  /** Spin sparkles (update and placing), ms. */
+  sparksMs: number;
+  sprinkleCount: number;
+  sparkCount: number;
+}
+
+/** A sparkle thrown off the foliage while the tree spins; view coordinates (already turned). */
+interface SpinSpark {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  color: number;
 }
 
 interface Spark {
@@ -207,7 +229,17 @@ export class AsciiRenderer {
   private readonly ornaments: Ornament[];
   /** Step 4: gold, ice-blue baubles and small stars hung as the string of lights passes. */
   private readonly decorations: Ornament[];
-  private readonly stars: SkyStar[];
+  private stars: SkyStar[] = [];
+  /** Index of Orion's first star in `stars`, and its stars in CSS px. */
+  private orionStart = 0;
+  private orionPx: Array<{ x: number; y: number }> = [];
+  private readonly spinSparks: SpinSpark[] = [];
+  private sparkAccumulator = 0;
+  private readonly sparkRng = mulberry32(3131);
+  private lastReset = 0;
+  private skyMs = 0;
+  private sprinkleMs = 0;
+  private sparksMs = 0;
   private readonly gifts: Gift[];
   /** Per gift: [box, ribbon] shades from dark to light, as hex. */
   private readonly giftShades: Array<[string[], string[]]>;
@@ -303,7 +335,6 @@ export class AsciiRenderer {
     this.shape = buildTree();
     this.ornaments = buildOrnaments(this.shape);
     this.decorations = buildOrnaments(this.shape, DECORATION_SEED, DECORATION_COUNT);
-    this.stars = createStarField();
     this.gifts = buildGifts(this.shape);
     this.giftShades = this.gifts.map((g) => {
       const { box, ribbon } = GIFT_PALETTE[g.color];
@@ -361,6 +392,11 @@ export class AsciiRenderer {
 
     this.cam.fit(this.width, this.height, TREE_HEIGHT, 2 * TREE_MAX_RADIUS, TREE_BASE_Y);
     this.resizeGrid();
+    // Orion's stars are part of the star field from the start, placed for this window.
+    this.orionPx = orionLayout(this.width, this.height);
+    const figure = this.orionPx.map((p, i) => ({ x: p.x / this.width, y: p.y / this.height, mag: ORION_STARS[i].mag }));
+    this.stars = createStarField(SKY_SEED, figure, SKY_STAR_COUNT, this.width / this.height);
+    this.orionStart = this.stars.length - ORION_STARS.length;
 
     const g = this.ctx.createLinearGradient(0, 0, 0, this.height);
     g.addColorStop(0, SKY_TOP);
@@ -387,6 +423,11 @@ export class AsciiRenderer {
       giftsMs: this.giftsMs,
       giftCells: this.giftCells,
       auroraMs: this.auroraMs,
+      skyMs: this.skyMs,
+      sprinkleMs: this.sprinkleMs,
+      sparksMs: this.sparksMs,
+      sprinkleCount: this.snowSystem.sprinkle.length,
+      sparkCount: this.spinSparks.length,
     };
   }
 
@@ -402,9 +443,18 @@ export class AsciiRenderer {
       this.groundKey = '';
     }
     this.elapsed += dt;
-    this.cam.rotY += dt * (ROT_SPEED_BASE + (ROT_SPEED_FAST - ROT_SPEED_BASE) * progress.spin);
+    this.cam.rotY += dt * rotationSpeed(progress.spin);
+    if (progress.resetCount !== this.lastReset) {
+      // Chơi lại: loose particles go at once.
+      this.lastReset = progress.resetCount;
+      this.snowSystem.clearSprinkle();
+      this.spinSparks.length = 0;
+    }
     this.snowSystem.update(dt);
-    this.snowSystem.updateFingerSnow(dt, this.elapsed, this.width, this.height, sprinkleX);
+    const low = this.cellScale > 1.2;
+    let t0 = performance.now();
+    this.snowSystem.updateSprinkle(dt, this.width, this.height, sprinkleX, low ? SPRINKLE_MAX_LOW : SPRINKLE_MAX);
+    this.sprinkleMs = performance.now() - t0;
 
     if (!this.calibrated && this.elapsed > 0.3) this.calibrate(theme);
 
@@ -423,7 +473,7 @@ export class AsciiRenderer {
     this.updateGround(progress);
     const grid = this.grid;
     grid.clear();
-    this.plotSky();
+    this.plotSky(progress);
     const sparkStart = performance.now();
     this.plotAuroraSparkles(progress.aurora);
     auroraMs += performance.now() - sparkStart;
@@ -431,7 +481,12 @@ export class AsciiRenderer {
     this.plotDrop(progress);
     this.plotSprout(progress);
     if (progress.tree > 0.01) {
-      rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: progress.growth, presence: progress.tree });
+      rasterTree(this.shape, this.cam, grid, this.palette(theme), {
+        growth: progress.growth,
+        presence: progress.tree,
+        from: progress.themeSpread < 1 ? this.palette(progress.themeFrom as ColorThemeId) : undefined,
+        spread: progress.themeSpread,
+      });
     }
     this.plotOrnaments(progress);
     const giftsStart = performance.now();
@@ -442,7 +497,9 @@ export class AsciiRenderer {
     this.plotSweep(progress);
     this.plotLights(progress);
     if (progress.star > 0.01) this.plotTopStar(progress);
-    this.plotPlaceholders(progress);
+    t0 = performance.now();
+    this.updateSpinSparks(dt, progress, low ? SPARKS_MAX_LOW : SPARKS_MAX);
+    this.sparksMs = performance.now() - t0;
 
     const l = this.lctx;
     l.setTransform(1, 0, 0, 1, 0, 0);
@@ -455,6 +512,9 @@ export class AsciiRenderer {
       l.globalAlpha = 1;
     }
     this.treeCells = this.drawGrid();
+    t0 = performance.now();
+    this.drawSkyLines(progress);
+    this.skyMs = performance.now() - t0;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.layer, 0, 0);
@@ -464,7 +524,9 @@ export class AsciiRenderer {
     this.drawSnow(2, 3);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    this.snowSystem.renderFingerSnow(ctx, this.elapsed, this.height);
+    t0 = performance.now();
+    this.drawSprinkle();
+    this.sprinkleMs += performance.now() - t0;
     this.atlas.refreshSnapshot();
     this.renderMs = performance.now() - start;
   }
@@ -476,8 +538,9 @@ export class AsciiRenderer {
   }
 
   /**
-   * Times the whole scene of the last steps drawn unseen (tree, gift boxes, aurora curtain); the
-   * glyph layer is cleared again before the frame.
+   * Times the whole scene of the last steps drawn unseen (tree, gift boxes, aurora curtain, and
+   * as many glyphs as the sprinkled snow and the spin sparkles can take); the glyph layer is
+   * cleared again before the frame.
    */
   private calibrate(theme: ColorThemeId): void {
     const grid = this.grid;
@@ -488,6 +551,16 @@ export class AsciiRenderer {
     const cells = this.drawGrid();
     this.aurora.resize(this.width, this.height, AURORA_DIV);
     this.aurora.paint(this.elapsed, 1);
+    const a = this.atlas;
+    const id = a.sprite(a.charId('*'), a.colorId(SPRINKLE_COLORS[0]), this.px, 1);
+    const img = a.source();
+    if (id >= 0) {
+      for (let i = 0; i < SPRINKLE_MAX + SPARKS_MAX; i++) {
+        this.lctx.globalAlpha = 0.5 + 0.5 * hash01(i, 3);
+        this.lctx.drawImage(img, a.sx[id], a.sy[id], a.sw[id], a.sh[id], hash01(i, 1) * this.layer.width, hash01(i, 2) * this.layer.height, a.sw[id], a.sh[id]);
+      }
+      this.lctx.globalAlpha = 1;
+    }
     const ms = performance.now() - start;
     this.calibrateFrames++;
     if (this.calibrateFrames <= CALIBRATE_SKIP) return;
@@ -567,14 +640,30 @@ export class AsciiRenderer {
 
   // ---------- Sky ----------
 
-  private plotSky(): void {
+  private plotSky(progress: Readonly<SceneProgress>): void {
     const grid = this.grid;
     const a = this.atlas;
     const color = a.colorId(SKY_STAR_COLOR);
-    for (const s of this.stars) {
-      const light = starLight(s, this.elapsed);
+    // Step 7: Orion's stars light up a little, Betelgeuse faintly orange, Rigel faintly blue.
+    const glow = Math.round(progress.sky * constellationGlow(progress.skyTime) * 5) / 5;
+    for (let i = 0; i < this.stars.length; i++) {
+      const s = this.stars[i];
+      let light = starLight(s, this.elapsed);
+      let c = color;
+      let glyph = starGlyph(s);
+      let halo = 0;
+      const k = i - this.orionStart;
+      if (k >= 0 && glow > 0) {
+        light = Math.min(1, light * (1 - 0.4 * glow) + glow * (0.45 + 0.15 * s.brightness));
+        const tint = ORION_STARS[k].tint;
+        if (tint) c = a.colorId(mixHex(SKY_STAR_COLOR, tint, glow * 0.85));
+        if (glow >= 0.6 && ORION_STARS[k].mag >= 0.4) {
+          glyph = '*';
+          halo = 1;
+        }
+      }
       if (light <= 0.04) continue;
-      grid.plotAt(s.x * this.width, s.y * this.height, SKY_DEPTH, a.charId(starGlyph(s)), color, light, 0, KIND_OTHER);
+      grid.plotAt(s.x * this.width, s.y * this.height, SKY_DEPTH, a.charId(glyph), c, light, halo, KIND_OTHER);
     }
 
     // Moon: a crescent of dense glyphs with a sparse ring of dots around it.
@@ -1252,26 +1341,221 @@ export class AsciiRenderer {
     }
   }
 
-  // ---------- Step 7 placeholder (G4b replaces it) ----------
+  // ---------- Step 7: constellation lines and shooting stars ----------
 
-  private plotPlaceholders(progress: Readonly<SceneProgress>): void {
+  /** True when nothing nearer than the sky stars (tree, moon, ground...) holds the cell at (x, y) CSS px. */
+  private skyClear(x: number, y: number): boolean {
+    const grid = this.grid;
+    const col = Math.floor(x / grid.cw);
+    const row = Math.floor(y / grid.ch);
+    if (col < 0 || row < 0 || col >= grid.cols || row >= grid.rows) return false;
+    return grid.depth[row * grid.cols + col] >= SKY_DEPTH;
+  }
+
+  /**
+   * Adds the stretch from (x0, y0) to (x1, y1), CSS px, to the current path of the glyph layer,
+   * skipping the pieces where something in the grid is in front of the sky.
+   */
+  private skyPath(x0: number, y0: number, x1: number, y1: number): void {
+    const l = this.lctx;
+    const d = this.dpr;
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / this.grid.cw));
+    let drawing = false;
+    for (let k = 0; k < steps; k++) {
+      const a = k / steps;
+      const b = (k + 1) / steps;
+      const ok = this.skyClear(x0 + (x1 - x0) * (a + b) * 0.5, y0 + (y1 - y0) * (a + b) * 0.5);
+      if (!ok) {
+        drawing = false;
+        continue;
+      }
+      if (!drawing) l.moveTo((x0 + (x1 - x0) * a) * d, (y0 + (y1 - y0) * a) * d);
+      l.lineTo((x0 + (x1 - x0) * b) * d, (y0 + (y1 - y0) * b) * d);
+      drawing = true;
+    }
+  }
+
+  /**
+   * Orion's lines run one after another, then stay; from step 7 a shooting star crosses the upper
+   * sky now and then. Both are thin strokes on the glyph layer (the bloom gives them a halo) and
+   * both are hidden wherever the tree or the moon stands in front.
+   */
+  private drawSkyLines(progress: Readonly<SceneProgress>): void {
+    if (progress.sky < 0.01 || progress.skyTime <= 0) return;
+    const l = this.lctx;
+    const d = this.dpr;
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    l.lineCap = 'round';
+    l.strokeStyle = LINE_COLOR;
+    l.beginPath();
+    const gap = this.grid.ch * 1.1;
+    for (let i = 0; i < ORION_LINES.length; i++) {
+      const f = constellationLine(progress.skyTime, i, ORION_LINES.length);
+      if (f <= 0) continue;
+      const [ia, ib] = ORION_LINES[i];
+      const A = this.orionPx[ia];
+      const B = this.orionPx[ib];
+      const len = Math.hypot(B.x - A.x, B.y - A.y);
+      // Stop short of both stars so the line does not run over them.
+      const ux = (B.x - A.x) / len;
+      const uy = (B.y - A.y) / len;
+      const g = Math.min(gap, 0.3 * len);
+      const run = Math.max(0, len - 2 * g) * f;
+      const sx = A.x + ux * g;
+      const sy = A.y + uy * g;
+      this.skyPath(sx, sy, sx + ux * run, sy + uy * run);
+    }
+    const level = smoothstep(0, 1, progress.sky);
+    l.globalAlpha = 0.14 * level;
+    l.lineWidth = 3.4 * d;
+    l.stroke();
+    l.globalAlpha = LINE_ALPHA * level;
+    l.lineWidth = Math.max(1, 0.9 * d);
+    l.stroke();
+    l.globalAlpha = 1;
+
+    // The shooting star, only while step 7 holds (never after a reset).
+    const hit = progress.sky >= 1 ? meteorAt(progress.skyTime) : null;
+    if (!hit) return;
+    const { meteor: m, age } = hit;
+    const W = this.width;
+    const H = this.height;
+    const dx = m.dir * Math.cos(m.angle);
+    const dy = Math.sin(m.angle);
+    const x0 = m.x * W;
+    const y0 = m.y * H;
+    const floor = METEOR_FLOOR * H;
+    const travel = Math.max(60, Math.min(0.32 * W, (floor - 0.06 * H - y0) / dy));
+    const hx = x0 + dx * travel * age;
+    const hy = y0 + dy * travel * age;
+    const fade = smoothstep(0, 0.12, age) * (1 - smoothstep(0.75, 1, age));
+    const tail = m.tail * Math.min(1, age * 4);
+    const pieces = Math.max(4, Math.ceil(tail / 3));
+    l.strokeStyle = METEOR_HEAD;
+    for (let k = 0; k < pieces; k++) {
+      const u0 = k / pieces;
+      const u1 = (k + 1) / pieces;
+      const ax = hx - dx * tail * u0;
+      const ay = hy - dy * tail * u0;
+      const bx = hx - dx * tail * u1;
+      const by = hy - dy * tail * u1;
+      if (ay > floor || !this.skyClear((ax + bx) / 2, (ay + by) / 2)) continue;
+      l.globalAlpha = fade * 0.85 * Math.pow(1 - u0, 1.6);
+      l.lineWidth = Math.max(1, 1.7 * d * (1 - 0.6 * u0));
+      l.beginPath();
+      l.moveTo(ax * d, ay * d);
+      l.lineTo(bx * d, by * d);
+      l.stroke();
+    }
+    if (hy <= floor && this.skyClear(hx, hy)) {
+      const a = this.atlas;
+      const id = a.sprite(a.charId('*'), a.colorId(METEOR_HEAD), this.px, 1);
+      if (id >= 0) {
+        const img = a.source();
+        l.globalAlpha = fade;
+        l.drawImage(img, a.sx[id], a.sy[id], a.sw[id], a.sh[id], hx * d - a.sw[id] / 2, hy * d - a.sh[id] / 2, a.sw[id], a.sh[id]);
+      }
+    }
+    l.globalAlpha = 1;
+  }
+
+  // ---------- (+) Sprinkled snow, spin sparkles ----------
+
+  /** Sprinkled snow in front of everything: tiny glyphs that sway and glitter as they fall. */
+  private drawSprinkle(): void {
+    const list = this.snowSystem.sprinkle;
+    if (list.length === 0) return;
+    const a = this.atlas;
+    const ctx = this.ctx;
+    const d = this.dpr;
+    const k = Math.max(0.8, this.height / 720);
+    const ids: number[] = [];
+    for (let g = 0; g < SPRINKLE_GLYPHS.length; g++) {
+      for (let c = 0; c < SPRINKLE_COLORS.length; c++) {
+        ids.push(a.sprite(a.charId(SPRINKLE_GLYPHS[g]), a.colorId(SPRINKLE_COLORS[c]), glyphPx((5.5 + 1.6 * g) * k * d), g === 2 ? 1 : 0));
+      }
+    }
+    const img = a.source();
+    const t = this.elapsed;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const f of list) {
+      const id = ids[f.glyph * SPRINKLE_COLORS.length + f.color];
+      if (id < 0) continue;
+      const tw = 0.5 + 0.5 * Math.sin(t * f.twinkle + f.phase);
+      const bottom = Math.min(1, Math.max(0, (this.height - f.y) / 60));
+      const alpha = (0.35 + 0.65 * tw * tw) * bottom;
+      if (alpha <= 0.02) continue;
+      ctx.globalAlpha = alpha;
+      const x = (f.x + Math.sin(t * f.swaySpeed + f.phase) * f.sway) * d;
+      const w = a.sw[id];
+      const h = a.sh[id];
+      ctx.drawImage(img, a.sx[id], a.sy[id], w, h, x - w / 2, f.y * d - h / 2, w, h);
+    }
+    ctx.globalAlpha = 1;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+
+  /**
+   * While the tree spins fast, a few sparkles leave the foliage along the turn and outward, fall a
+   * little and fade out over SPARK_LIFE; they are placed in the grid, so the tree hides those behind it.
+   */
+  private updateSpinSparks(dt: number, progress: Readonly<SceneProgress>, max: number): void {
+    const sparks = this.spinSparks;
+    const rng = this.sparkRng;
+    if (progress.spin > 0.25 && progress.tree > 0.5) {
+      this.sparkAccumulator += dt * 60 * progress.spin;
+      const shape = this.shape;
+      const c = Math.cos(this.cam.rotY);
+      const s = Math.sin(this.cam.rotY);
+      while (this.sparkAccumulator >= 1) {
+        this.sparkAccumulator -= 1;
+        if (sparks.length >= max) continue;
+        const y = shape.foliageBottomY + (0.1 + 0.8 * rng()) * (shape.topY - shape.foliageBottomY);
+        // Mostly from the visible side of the tree.
+        const view = (rng() - 0.5) * Math.PI * 1.4 + Math.PI / 2;
+        const p = shape.surfacePoint(y, view - this.cam.rotY, 1.04);
+        const x = p.x * c - p.z * s;
+        const z = p.x * s + p.z * c;
+        const r = Math.hypot(x, z) || 1;
+        const along = 50 + 60 * rng();
+        const out = 20 + 35 * rng();
+        sparks.push({
+          x,
+          y,
+          z,
+          vx: (-z / r) * along + (x / r) * out,
+          vy: 10 + 30 * rng(),
+          vz: (x / r) * along + (z / r) * out,
+          age: 0,
+          color: Math.floor(rng() * SPARK_COLORS.length),
+        });
+      }
+    } else {
+      this.sparkAccumulator = 0;
+    }
+    if (sparks.length === 0) return;
     const grid = this.grid;
     const a = this.atlas;
-    if (progress.sky > 0.01) {
-      const level = smoothstep(0, 1, progress.sky);
-      const cx = this.width * 0.32;
-      const cy = this.height * 0.2;
-      const pts = SKY_PLACEHOLDER.map(([dx, dy]) => [cx + dx * this.width, cy + dy * this.width] as const);
-      const white = a.colorId('#E0F2FE');
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const [x0, y0] = pts[i];
-        const [x1, y1] = pts[i + 1];
-        const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / grid.cw);
-        for (let k = 1; k < steps; k++) {
-          grid.plotAt(x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps, SKY_DEPTH - 2, a.charId('.'), white, 0.5 * level, 0, KIND_OTHER);
-        }
+    const cam = this.cam;
+    const colors = SPARK_COLORS.map((h) => a.colorId(h));
+    const glyphs = ['*', '+', '.'].map((g) => a.charId(g));
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      p.age += dt;
+      if (p.age >= SPARK_LIFE) {
+        sparks[i] = sparks[sparks.length - 1];
+        sparks.pop();
+        continue;
       }
-      for (const [x, y] of pts) grid.plotAt(x, y, SKY_DEPTH - 3, a.charId('*'), white, level, 1, KIND_OTHER);
+      p.vy -= 40 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      if (!cam.projectView(p.x, p.y, p.z)) continue;
+      const life = p.age / SPARK_LIFE;
+      const glyph = glyphs[life < 0.5 ? 0 : life < 0.8 ? 1 : 2];
+      const alpha = Math.min(1, 1.25 * (1 - life)) * (0.8 + 0.2 * Math.sin(this.elapsed * 14 + i));
+      grid.plotAt(cam.sx, cam.sy, cam.depth - 2, glyph, colors[p.color], alpha, life < 0.6 ? 2 : 1, KIND_OTHER);
     }
   }
 

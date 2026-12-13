@@ -34,6 +34,18 @@ import {
 import { StateMachine } from '../src/stateMachine';
 import { COLOR_THEMES } from '../src/types';
 import { AURORA_CLEAR, auroraMask } from '../src/scenes/auroraLayer';
+import {
+  METEOR_FIRST,
+  METEOR_FLOOR,
+  METEOR_GAP_MAX,
+  METEOR_GAP_MIN,
+  meteorAt,
+  meteorSchedule,
+  ORION_HEIGHT,
+  ORION_LINES,
+  ORION_STARS,
+  orionLayout,
+} from '../src/scenes/constellationLayer';
 import { buildGifts, GIFT_MAX, GIFT_MIN, GIFT_PALETTE, giftRadius, giftsOverlap } from '../src/scenes/giftsLayer';
 import {
   AURORA_SECONDS,
@@ -44,6 +56,14 @@ import {
   giftAlpha,
   giftLift,
   giftsDuration,
+  constellationGlow,
+  constellationLine,
+  CONSTELLATION_SECONDS,
+  rotationSpeed,
+  ROT_SPEED_BASE,
+  ROT_SPEED_FAST,
+  spinLevel,
+  themeSpreadWeight,
 } from '../src/scenes/timeline';
 
 /** Ids are just numbers to the rasterizer; these keep glyphs and colors apart in the grid. */
@@ -462,5 +482,190 @@ describe('aurora (step 6)', () => {
     expect(auroraMask(0.32, 0.2)).toBe(0);
     expect(auroraMask(0.9, 0.3)).toBe(1);
     expect(auroraMask(0.9, 0.55)).toBe(0);
+  });
+});
+
+describe('Orion (step 7)', () => {
+  it('has 10 stars, each named once, and 8 lines between different stars in the given order', () => {
+    expect(ORION_STARS).toHaveLength(10);
+    expect(new Set(ORION_STARS.map((s) => s.name)).size).toBe(10);
+    const name = (i: number) => ORION_STARS[i].name;
+    expect(ORION_LINES.map(([a, b]) => `${name(a)}-${name(b)}`)).toEqual([
+      'Meissa-Betelgeuse',
+      'Meissa-Bellatrix',
+      'Betelgeuse-Alnitak',
+      'Bellatrix-Mintaka',
+      'Alnitak-Alnilam',
+      'Alnilam-Mintaka',
+      'Alnitak-Saiph',
+      'Mintaka-Rigel',
+    ]);
+    for (const [a, b] of ORION_LINES) {
+      expect(a).toBeGreaterThanOrEqual(0);
+      expect(b).toBeGreaterThanOrEqual(0);
+      expect(a).not.toBe(b);
+    }
+  });
+
+  it('keeps the figure in the upper sky, clear of the side tab, the moon, the tree and the aurora', () => {
+    // Side tab: 16 rem (256 px) from a 16 px inset; the figure stays 24 px off its right edge.
+    const tabRight = 16 + 256;
+    for (const [w, h] of [
+      [1280, 720],
+      [1366, 768],
+      [1920, 1080],
+    ]) {
+      const pts = orionLayout(w, h);
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(ORION_HEIGHT * h, 6);
+      expect((Math.min(...xs) + Math.max(...xs)) / 2 / w).toBeCloseTo(0.4, 6);
+      expect((Math.min(...ys) + Math.max(...ys)) / 2 / h).toBeCloseTo(0.2, 6);
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(tabRight + 24);
+      expect(Math.max(...ys)).toBeLessThan(h / 2);
+      expect(Math.min(...ys)).toBeGreaterThan(0);
+      // Well left of the tree's middle line and of the moon's halo.
+      expect(Math.max(...xs)).toBeLessThan(w / 2 - 60);
+      expect(Math.max(...xs)).toBeLessThan(0.84 * w - 0.072 * Math.min(w, h) * 2.4);
+      for (const p of pts) expect(auroraMask(p.x / w, p.y / h)).toBe(0);
+    }
+  });
+
+  it('shows Betelgeuse upper left, Rigel lower right, the belt rising to the right', () => {
+    const at = (n: string) => ORION_STARS.find((s) => s.name === n)!;
+    expect(at('Betelgeuse').x).toBeLessThan(at('Bellatrix').x);
+    expect(at('Betelgeuse').y).toBeLessThan(at('Alnitak').y);
+    expect(at('Rigel').x).toBeGreaterThan(at('Saiph').x);
+    expect(at('Alnitak').y).toBeGreaterThan(at('Alnilam').y);
+    expect(at('Alnilam').y).toBeGreaterThan(at('Mintaka').y);
+  });
+
+  it('puts the stars in the star field from step 0, a little brighter than most', () => {
+    const pts = orionLayout(1280, 720).map((p, i) => ({ x: p.x / 1280, y: p.y / 720, mag: ORION_STARS[i].mag }));
+    const stars = createStarField(2412, pts, SKY_STAR_COUNT, 1280 / 720);
+    const figure = stars.slice(SKY_STAR_COUNT);
+    expect(figure).toHaveLength(10);
+    for (let i = 0; i < 10; i++) expect(figure[i]).toMatchObject({ x: pts[i].x, y: pts[i].y });
+    for (const f of figure) expect(f.brightness).toBeGreaterThanOrEqual(0.72);
+    // No regular star crowds a figure star.
+    for (const s of stars.slice(0, SKY_STAR_COUNT)) {
+      for (const f of figure) expect(Math.hypot((s.x - f.x) * (1280 / 720), s.y - f.y)).toBeGreaterThan(0.029);
+    }
+  });
+
+  it('lights the stars, then draws the lines one after another within 3 seconds', () => {
+    expect(constellationGlow(0)).toBe(0);
+    expect(constellationGlow(CONSTELLATION_SECONDS)).toBe(1);
+    const n = ORION_LINES.length;
+    for (let i = 0; i < n; i++) {
+      expect(constellationLine(0, i, n)).toBe(0);
+      expect(constellationLine(CONSTELLATION_SECONDS, i, n)).toBe(1);
+    }
+    // In order: an earlier line is never behind a later one.
+    for (let t = 0; t <= 3; t += 0.05) for (let i = 1; i < n; i++) expect(constellationLine(t, i - 1, n)).toBeGreaterThanOrEqual(constellationLine(t, i, n));
+    expect(constellationLine(CONSTELLATION_SECONDS - 0.05, n - 1, n)).toBeLessThan(1);
+  });
+});
+
+describe('shooting stars', () => {
+  it('first comes about 2 s after step 7, then every 5-10 s, one at a time', () => {
+    const list = meteorSchedule(600);
+    expect(list[0].start).toBeGreaterThan(METEOR_FIRST - 0.3);
+    expect(list[0].start).toBeLessThan(METEOR_FIRST + 0.3);
+    for (let i = 1; i < list.length; i++) {
+      const gap = list[i].start - list[i - 1].start;
+      expect(gap).toBeGreaterThanOrEqual(Math.max(4, METEOR_GAP_MIN));
+      expect(gap).toBeLessThanOrEqual(METEOR_GAP_MAX);
+    }
+    for (const m of list) {
+      expect(m.duration).toBeGreaterThanOrEqual(0.7);
+      expect(m.duration).toBeLessThanOrEqual(1.1);
+      expect((m.angle * 180) / Math.PI).toBeGreaterThanOrEqual(20);
+      expect((m.angle * 180) / Math.PI).toBeLessThanOrEqual(35);
+      expect(m.tail).toBeGreaterThanOrEqual(80);
+      expect(m.tail).toBeLessThanOrEqual(140);
+      expect(m.y).toBeLessThan(METEOR_FLOOR);
+    }
+    expect(meteorSchedule(600)).toEqual(list);
+  });
+
+  it('none before step 7: the clock stays at 0 until then, and none at 0', () => {
+    expect(meteorAt(0)).toBeNull();
+    expect(meteorAt(1)).toBeNull();
+    const first = meteorSchedule(30)[0];
+    expect(meteorAt(first.start + first.duration / 2)?.meteor).toEqual(first);
+    const sm = new StateMachine();
+    sm.debugSetState(6);
+    for (let i = 0; i < 600; i++) sm.update(1 / 60);
+    expect(sm.getProgress().skyTime).toBe(0);
+    sm.debugSetState(7);
+    for (let i = 0; i < 60; i++) sm.update(1 / 60);
+    expect(sm.getProgress().skyTime).toBeCloseTo(1, 3);
+  });
+});
+
+describe('extra gestures', () => {
+  it('new tree colors spread from the tip: none at 0, all at 1', () => {
+    for (const hN of [0, 0.3, 0.7, 1]) {
+      expect(themeSpreadWeight(0, hN)).toBe(0);
+      expect(themeSpreadWeight(1, hN)).toBe(1);
+    }
+    expect(themeSpreadWeight(0.5, 0.95)).toBeGreaterThan(themeSpreadWeight(0.5, 0.05));
+  });
+
+  it('a color change spreads over 1 second, from the colors shown before', () => {
+    const sm = new StateMachine();
+    sm.debugSetState(6);
+    sm.changeThemeManually();
+    expect(sm.getProgress().themeFrom).toBe(0);
+    expect(sm.getProgress().themeSpread).toBe(0);
+    for (let i = 0; i < 30; i++) sm.update(1 / 60);
+    expect(sm.getProgress().themeSpread).toBeCloseTo(0.5, 3);
+    for (let i = 0; i < 40; i++) sm.update(1 / 60);
+    expect(sm.getProgress().themeSpread).toBe(1);
+  });
+
+  it('spin speeds up to one turn in 4 s, then slows back to one turn in 20 s', () => {
+    expect(rotationSpeed(0)).toBeCloseTo(ROT_SPEED_BASE, 9);
+    expect(rotationSpeed(1)).toBeCloseTo(ROT_SPEED_FAST, 9);
+    expect(ROT_SPEED_FAST).toBeCloseTo((Math.PI * 2) / 4, 9);
+    let level = 0;
+    let prev = 0;
+    for (let i = 0; i < 240; i++) {
+      level = spinLevel(level, true, 1 / 60);
+      expect(level).toBeGreaterThanOrEqual(prev);
+      prev = level;
+    }
+    expect(level).toBeGreaterThan(0.95);
+    for (let i = 0; i < 60; i++) {
+      level = spinLevel(level, false, 1 / 60);
+      expect(level).toBeLessThanOrEqual(prev);
+      prev = level;
+    }
+    expect(level).toBeGreaterThan(0.3);
+    for (let i = 0; i < 600; i++) level = spinLevel(level, false, 1 / 60);
+    expect(level).toBe(0);
+  });
+
+  it('reset clears the constellation clock, the spin, the sprinkle and the tree color', () => {
+    const sm = new StateMachine();
+    sm.debugSetState(7);
+    sm.setSpinning(true);
+    sm.setSprinkle(0.3);
+    sm.changeThemeManually();
+    for (let i = 0; i < 120; i++) sm.update(1 / 60);
+    const resets = sm.getProgress().resetCount;
+    sm.reset();
+    const p = sm.getProgress();
+    expect(sm.getTheme()).toBe(0);
+    expect(p.themeSpread).toBe(1);
+    expect(p.spin).toBe(0);
+    expect(sm.getSprinkleX()).toBeNull();
+    expect(sm.isSpinning()).toBe(false);
+    expect(p.resetCount).toBe(resets + 1);
+    sm.update(1 / 60);
+    expect(p.sky).toBeLessThan(1);
+    for (let i = 0; i < 600; i++) sm.update(1 / 60);
+    expect(p.skyTime).toBe(0);
   });
 });

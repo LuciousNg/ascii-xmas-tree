@@ -1,8 +1,13 @@
 import { mulberry32 } from './random';
 
-const FINGER_SNOW_CHARS = ['.', '.', '*', '+', '*'] as const;
-const FINGER_SNOW_COLORS = ['#f8fafc', '#e0f2fe', '#bae6fd', '#fef9c3'] as const;
-const FONT_FAMILY = "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace";
+/** Sprinkled snow: tiny glittering flakes, at most this many at once (fewer at low quality). */
+export const SPRINKLE_MAX = 250;
+export const SPRINKLE_MAX_LOW = 150;
+/** New flakes a second while the hand sprinkles. */
+const SPRINKLE_RATE = 48;
+/** Glyphs from small to large, and their colors (white, ice, pale gold). */
+export const SPRINKLE_GLYPHS = ['.', '+', '*'] as const;
+export const SPRINKLE_COLORS = ['#FFFFFF', '#DDF0FF', '#FFF3C4'] as const;
 
 /** Three depths of falling snow: far is small, slow and faint; near is larger and faster. */
 export interface SnowLayerSpec {
@@ -31,23 +36,27 @@ export interface Flake {
   phase: number;
 }
 
-interface FingerSnowParticle {
+export interface SprinkleFlake {
+  /** CSS px, y from the top. */
   x: number;
   y: number;
-  vx: number;
+  /** Fall speed, window heights a second. */
   vy: number;
-  life: number;
-  maxLife: number;
-  size: number;
-  char: string;
-  color: string;
+  /** Side to side sway: size in px, speed, phase. */
+  sway: number;
+  swaySpeed: number;
   phase: number;
+  /** Index into SPRINKLE_GLYPHS and SPRINKLE_COLORS. */
+  glyph: number;
+  color: number;
+  twinkle: number;
 }
 
 export class SnowSystem {
   public readonly flakes: Flake[] = [];
-  private readonly fingerFlakes: FingerSnowParticle[] = [];
+  public readonly sprinkle: SprinkleFlake[] = [];
   private spawnAccumulator = 0;
+  private readonly rng = mulberry32(905);
 
   constructor(seed = 77) {
     const rng = mulberry32(seed);
@@ -76,81 +85,46 @@ export class SnowSystem {
   }
 
   /**
-   * While sprinkling, emits sparkle snow from the top edge of the screen at the hand's
-   * horizontal position. Existing flakes keep falling until they leave the screen.
+   * While the hand sprinkles (x01 is its horizontal position, 0..1, already mirrored), new
+   * flakes start just above the top edge under it, spread a little; the column follows the
+   * hand. With the hand down no new flake starts and the falling ones finish their fall.
    */
-  public updateFingerSnow(
-    dt: number,
-    elapsed: number,
-    width: number,
-    height: number,
-    pointerX: number | null
-  ): void {
-    if (pointerX !== null) {
-      this.spawnAccumulator += dt * 42; // ~42 delicate particles/sec
-      const px = pointerX * width;
-
-      while (this.spawnAccumulator >= 1 && this.fingerFlakes.length < 400) {
+  public updateSprinkle(dt: number, width: number, height: number, x01: number | null, max = SPRINKLE_MAX): void {
+    const rng = this.rng;
+    if (x01 !== null) {
+      this.spawnAccumulator += dt * SPRINKLE_RATE;
+      while (this.spawnAccumulator >= 1) {
         this.spawnAccumulator -= 1;
-        const idx = Math.floor(Math.random() * FINGER_SNOW_CHARS.length);
-        const colorIdx = Math.floor(Math.random() * FINGER_SNOW_COLORS.length);
-        this.fingerFlakes.push({
-          x: px + (Math.random() - 0.5) * 60,
-          y: -10 - Math.random() * 20,
-          vx: (Math.random() - 0.5) * 16,
-          vy: 70 + Math.random() * 60,
-          life: 0,
-          maxLife: 12,
-          size: 6.5 + Math.random() * 2.5,
-          char: FINGER_SNOW_CHARS[idx],
-          color: FINGER_SNOW_COLORS[colorIdx],
-          phase: Math.random() * Math.PI * 2,
+        if (this.sprinkle.length >= max) continue;
+        const big = rng();
+        this.sprinkle.push({
+          x: x01 * width + (rng() + rng() + rng() - 1.5) * 22,
+          y: -4 - rng() * 10,
+          vy: 0.11 + 0.07 * rng(),
+          sway: 4 + 10 * rng(),
+          swaySpeed: 1.2 + 1.6 * rng(),
+          phase: rng() * Math.PI * 2,
+          glyph: big < 0.62 ? 0 : big < 0.88 ? 1 : 2,
+          color: Math.floor(rng() * SPRINKLE_COLORS.length),
+          twinkle: 3 + 5 * rng(),
         });
       }
     } else {
       this.spawnAccumulator = 0;
     }
-
-    for (let i = this.fingerFlakes.length - 1; i >= 0; i--) {
-      const f = this.fingerFlakes[i];
-      f.life += dt;
-      f.vy += 18 * dt; // Gentle gravity
-      f.x += (f.vx + Math.sin(elapsed * 2.6 + f.phase) * 14) * dt;
-      f.y += f.vy * dt;
-
-      if (f.life >= f.maxLife || f.y > height + 20) {
-        this.fingerFlakes.splice(i, 1);
+    const list = this.sprinkle;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const f = list[i];
+      f.y += f.vy * height * dt;
+      if (f.y > height + 12) {
+        list[i] = list[list.length - 1];
+        list.pop();
       }
     }
   }
 
-  public renderFingerSnow(ctx: CanvasRenderingContext2D, elapsed: number, height: number): void {
-    if (this.fingerFlakes.length === 0) return;
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.shadowBlur = 4;
-
-    for (let i = 0; i < this.fingerFlakes.length; i++) {
-      const f = this.fingerFlakes[i];
-      const lifeRatio = f.life / f.maxLife;
-      const fadeIn = Math.min(1, f.life / 0.12);
-      const fadeOut = Math.max(0, 1 - Math.pow(lifeRatio, 1.6));
-      const bottomFade = Math.max(0, Math.min(1, (height - f.y) / 60));
-      const softTwinkle = 0.65 + 0.35 * Math.sin(elapsed * 5.2 + f.phase);
-      const alpha = 0.72 * fadeIn * fadeOut * bottomFade * softTwinkle;
-
-      if (alpha <= 0.02) continue;
-
-      ctx.font = `500 ${Math.round(f.size)}px ${FONT_FAMILY}`;
-      ctx.fillStyle = f.color;
-      ctx.shadowColor = f.color;
-      ctx.globalAlpha = alpha;
-      ctx.fillText(f.char, f.x, f.y);
-    }
-
-    ctx.restore();
+  public clearSprinkle(): void {
+    this.sprinkle.length = 0;
+    this.spawnAccumulator = 0;
   }
 }

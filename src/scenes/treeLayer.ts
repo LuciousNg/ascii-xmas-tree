@@ -4,7 +4,7 @@
 
 import { Camera, CellGrid, hash01, KIND_TREE, valueNoise } from './cellGrid';
 import { mulberry32, Rng } from './random';
-import { foliageReveal, smoothstep } from './timeline';
+import { foliageReveal, smoothstep, themeSpreadWeight } from './timeline';
 
 export const TREE_SEED = 1225;
 export const TREE_HEIGHT = 240;
@@ -201,6 +201,9 @@ export interface TreeRasterState {
   growth: number;
   /** Overall opacity. */
   presence: number;
+  /** Colors the tree is turning away from, and how far the new ones have spread (1 = done). */
+  from?: TreePalette;
+  spread?: number;
 }
 
 /**
@@ -279,6 +282,9 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       const hN = (y - TREE_BASE_Y) / TREE_HEIGHT;
       const reveal = sweep ? foliageReveal(g, hN) : 1;
       if (reveal <= 0) continue;
+      // New colors coming down from the tip: above the band all new, below all old, and in the
+      // band each sample picks one by a hash fixed to the tree, so the edge is soft and still.
+      const wNew = st.from && st.spread !== undefined ? themeSpreadWeight(st.spread, hN) : 1;
       // Surface slope in the (radius, height) plane, for the normal.
       const du = 0.01;
       const u2 = Math.min(0.995, u + du);
@@ -328,11 +334,13 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         let color: number;
         let glow = 0;
         let alpha = st.presence;
+        const pick = wNew >= 1 || (wNew > 0 && hash01(ta, k, 91 + tier.index) < wNew) ? pal : st.from!;
+        const shades = pick.shades;
         if (reveal < 1) {
           // Just reached by the ring: the foliage fades in from dim, with a few sparkles.
           if (tex > 0.88) {
             char = pal.formChars[Math.floor(((tex - 0.88) / 0.12) * pal.formChars.length) % pal.formChars.length];
-            color = pal.formColor;
+            color = pick.formColor;
             glow = 1;
             alpha *= 0.4 + 0.6 * (1 - reveal);
           } else {

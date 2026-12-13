@@ -1,19 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import indexHtml from '../index.html?raw';
-import { EXTRA_GUIDE, EXTRAS_UNLOCK_NOTE, STEP_GUIDE } from '../src/gestureGuide';
+import { EXTRA_GUIDE, STEP_GUIDE } from '../src/gestureGuide';
 import { buildPanelView, isThemeButtonEnabled } from '../src/ui/panelModel';
-import { COLOR_THEMES, ColorThemeId, STATES_META, StateId } from '../src/types';
+import { COLOR_THEMES, ColorThemeId, StateId } from '../src/types';
 
 const ALL_STATES: StateId[] = [0, 1, 2, 3, 4, 5, 6, 7];
-
-/** Lower case, accents removed, spaces dropped: catches "Tra My", "Trà My", "TRAMY". */
-const squash = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/gi, 'd')
-    .toLowerCase()
-    .replace(/\s+/g, '');
 
 function allStrings(value: unknown, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
@@ -21,27 +12,7 @@ function allStrings(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-describe('the hidden name never shows in the UI', () => {
-  it('squash catches the usual spellings', () => {
-    for (const s of ['Tra My', 'Trà My', 'TRA  MY', 'tramy']) expect(squash(s)).toContain('tramy');
-  });
-
-  it('gesture data has no such string in any field', () => {
-    const strings = allStrings([STEP_GUIDE, EXTRA_GUIDE, EXTRAS_UNLOCK_NOTE, STATES_META, COLOR_THEMES]);
-    expect(strings.length).toBeGreaterThan(30);
-    for (const s of strings) expect(squash(s)).not.toContain('tramy');
-  });
-
-  it('panel text has no such string at any state', () => {
-    for (const state of ALL_STATES) {
-      for (const s of allStrings(buildPanelView(state, 0))) expect(squash(s)).not.toContain('tramy');
-    }
-  });
-
-  it('index.html has no such string', () => {
-    expect(squash(indexHtml)).not.toContain('tramy');
-  });
-
+describe('step 7 in the UI', () => {
   it('step 7 only gives a vague purpose', () => {
     expect(STEP_GUIDE[7].purpose.toLowerCase()).toContain('một bất ngờ trên bầu trời');
   });

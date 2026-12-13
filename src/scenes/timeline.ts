@@ -176,3 +176,56 @@ export const AURORA_SECONDS = 3;
 export function auroraReveal(seconds: number): number {
   return smoothstep(0, AURORA_SECONDS, seconds);
 }
+
+// ---------- Step 7: the constellation ----------
+
+export const CONSTELLATION_SECONDS = 3;
+/** The figure's stars brighten over this many seconds, then the lines run one after another. */
+const CONSTELLATION_GLOW = 0.6;
+
+/** How much the figure's stars have lit up, seconds after step 7. */
+export function constellationGlow(seconds: number): number {
+  return smoothstep(0, CONSTELLATION_GLOW, seconds);
+}
+
+/** How much of line `i` (of `count`) is drawn, 0..1; the last one ends at CONSTELLATION_SECONDS. */
+export function constellationLine(seconds: number, i: number, count: number): number {
+  const each = (CONSTELLATION_SECONDS - CONSTELLATION_GLOW + 0.2) / count;
+  return clamp01((seconds - (CONSTELLATION_GLOW - 0.2) - i * each) / each);
+}
+
+// ---------- (+) Color change: from the tip down ----------
+
+export const THEME_SPREAD_SECONDS = 1;
+/** Half the height of the soft band where old and new colors mix (fraction of the tree). */
+export const THEME_EDGE = 0.1;
+
+/** Weight of the new colors at normalized height hN (0 foot, 1 tip), spread 0..1. */
+export function themeSpreadWeight(spread: number, hN: number): number {
+  if (spread >= 1) return 1;
+  if (spread <= 0) return 0;
+  const front = 1 + THEME_EDGE - (1 + 2 * THEME_EDGE) * spread;
+  return smoothstep(front - THEME_EDGE, front + THEME_EDGE, hN);
+}
+
+// ---------- (+) Spin ----------
+
+/** One turn in 20 s normally, one turn in 4 s at full spin. */
+export const ROT_SPEED_BASE = (Math.PI * 2) / 20;
+export const ROT_SPEED_FAST = (Math.PI * 2) / 4;
+/** Time constants of the speed-up and the slow-down, seconds. */
+const SPIN_UP = 0.9;
+const SPIN_DOWN = 1.5;
+
+/** Spin level 0..1 after dt seconds with the shake on or off; eases up and down. */
+export function spinLevel(prev: number, active: boolean, dt: number): number {
+  const target = active ? 1 : 0;
+  const k = 1 - Math.exp(-dt / (active ? SPIN_UP : SPIN_DOWN));
+  const next = prev + (target - prev) * k;
+  return Math.abs(next - target) < 0.003 ? target : next;
+}
+
+/** Turning speed of the tree, radians a second, at a spin level. */
+export function rotationSpeed(level: number): number {
+  return ROT_SPEED_BASE + (ROT_SPEED_FAST - ROT_SPEED_BASE) * level;
+}

@@ -15,8 +15,9 @@
 // Usage: node scripts/bench-glyphs.mjs
 //        node scripts/bench-glyphs.mjs layers   (only the cost of each scene layer, see below)
 // The "layers" mode builds a renderer of its own on an empty page (no intro, no UI, no hand
-// tracker) and draws 240 frames each with the scene of step 4, step 5 and step 6 finished,
-// reporting ms per frame for the whole render and for the gift and aurora layers alone.
+// tracker) and draws 240 frames each with the scene of steps 4-7 finished and with each extra
+// gesture running (color spread, sprinkled snow, spin), reporting ms per frame for the whole
+// render and for each new layer alone.
 
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -45,39 +46,58 @@ async function benchLayers(browser, mode) {
   await page.goto(benchUrl, { waitUntil: 'load' });
   const rows = await page.evaluate(async () => {
     const { AsciiRenderer } = await import('/src/asciiRenderer.ts');
+    const { meteorSchedule } = await import('/src/scenes/constellationLayer.ts');
+    const m = meteorSchedule(10)[0];
     await document.fonts.ready;
     const r = new AsciiRenderer(document.getElementById('c'));
     const base = {
       ground: 1, sprout: 1, tree: 1, growth: 1, star: 1, starFlash: 0, lights: 1,
-      gifts: 0, giftsTime: 0, aurora: 0, auroraTime: 0, sky: 0, snowIntensity: 0.22, spin: 0,
+      gifts: 0, giftsTime: 0, aurora: 0, auroraTime: 0, sky: 0, skyTime: 0, snowIntensity: 0.22, spin: 0,
+      themeFrom: 0, themeSpread: 1, resetCount: 0,
     };
+    const step6 = { ...base, gifts: 1, giftsTime: 60, aurora: 1, auroraTime: 60 };
+    const step7 = { ...step6, sky: 1, skyTime: 6 };
+    // [progress, sprinkle x or null]
     const scenes = {
-      'Bước 4 (cây, sao, dây đèn)': base,
-      'Bước 5 (thêm hộp quà)': { ...base, gifts: 1, giftsTime: 60 },
-      'Bước 6 (thêm cực quang)': { ...base, gifts: 1, giftsTime: 60, aurora: 1, auroraTime: 60 },
+      'Bước 4 (cây, sao, dây đèn)': [base, null],
+      'Bước 5 (thêm hộp quà)': [{ ...base, gifts: 1, giftsTime: 60 }, null],
+      'Bước 6 (thêm cực quang)': [step6, null],
+      'Bước 7 (chòm sao đã nối)': [step7, null],
+      'Bước 7 + sao băng': [{ ...step7, skyTime: m.start + m.duration / 2 }, null],
+      'Bước 7 + lan màu': [{ ...step7, themeFrom: 1, themeSpread: 0.5 }, null],
+      'Bước 7 + rắc tuyết': [step7, 0.5],
+      'Bước 7 + xoay cây': [{ ...step7, spin: 1 }, null],
     };
     const nextFrame = () => new Promise((res) => requestAnimationFrame(res));
     // Let the automatic quality settle first (it decides once, after 0.3 s).
     for (let i = 0; i < 60; i++) {
-      r.render(1 / 60, scenes['Bước 6 (thêm cực quang)'], 0, null);
+      r.render(1 / 60, step6, 0, null);
       await nextFrame();
     }
     const out = {};
-    for (const [name, p] of Object.entries(scenes)) {
+    for (const [name, [p, sprinkle]] of Object.entries(scenes)) {
+      // Fill up the particles first (sprinkled snow, spin sparkles).
+      for (let i = 0; i < 360; i++) r.render(1 / 60, p, 0, sprinkle);
       let render = 0;
       let gifts = 0;
       let aurora = 0;
+      let sky = 0;
+      let snow = 0;
+      let sparks = 0;
       let frame = 0;
       let last = await nextFrame();
       const N = 240;
       for (let i = 0; i < N + 20; i++) {
-        r.render(1 / 60, p, 0, null);
+        r.render(1 / 60, p, 0, sprinkle);
         const st = r.getStats();
         const now = await nextFrame();
         if (i >= 20) {
           render += st.renderMs;
           gifts += st.giftsMs;
           aurora += st.auroraMs;
+          sky += st.skyMs;
+          snow += st.sprinkleMs;
+          sparks += st.sparksMs;
           frame += now - last;
         }
         last = now;
@@ -87,8 +107,13 @@ async function benchLayers(browser, mode) {
         'render tb': +(render / N).toFixed(2),
         'hộp quà tb': +(gifts / N).toFixed(3),
         'cực quang tb': +(aurora / N).toFixed(3),
+        'chòm sao, sao băng tb': +(sky / N).toFixed(3),
+        'tuyết rắc tb': +(snow / N).toFixed(3),
+        'hạt văng tb': +(sparks / N).toFixed(3),
         'khung tb': +(frame / N).toFixed(2),
         'mẫu hộp': st.giftCells,
+        'hạt tuyết': st.sprinkleCount,
+        'hạt văng': st.sparkCount,
         'ô cây': st.treeParticles,
       };
     }

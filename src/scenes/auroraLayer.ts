@@ -11,10 +11,10 @@ import { mulberry32 } from './random';
 /** Screen fractions (y from the top): the aurora stays above this line. */
 export const AURORA_BOTTOM = 0.5;
 /**
- * Upper middle of the sky kept clear for the words of G4b (docs: centered about 32% across,
- * 20% down). The curtain fades out softly inside this ellipse.
+ * Upper middle of the sky kept clear for Orion (step 7, box centered 40% across, 20% down,
+ * 22% of the window tall). The curtain fades out softly inside this ellipse.
  */
-export const AURORA_CLEAR = { x: 0.36, y: 0.19, rx: 0.2, ry: 0.13 } as const;
+export const AURORA_CLEAR = { x: 0.4, y: 0.2, rx: 0.15, ry: 0.17 } as const;
 /** Strongest opacity of the curtain: the stars behind must still show through. */
 export const AURORA_MAX_ALPHA = 0.6;
 

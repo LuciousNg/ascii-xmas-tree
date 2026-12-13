@@ -11,6 +11,12 @@ export const SKY_STAR_COUNT = 150;
 export interface StarPoint {
   x: number;
   y: number;
+  /**
+   * Only for stars of a constellation: 0..1, how much it stands out. Such a star is a little
+   * bigger and brighter than most, and regular stars keep a small distance from it so the
+   * figure is not lost among them.
+   */
+  mag?: number;
 }
 
 export interface SkyStar extends StarPoint {
@@ -25,8 +31,8 @@ export interface SkyStar extends StarPoint {
 export const MOON = { x: 0.84, y: 0.17, radius: 0.072 } as const;
 
 /** Every star, regular or added, gets its look from this one function. */
-function makeStar(rng: Rng, x: number, y: number): SkyStar {
-  return {
+function makeStar(rng: Rng, x: number, y: number, mag?: number): SkyStar {
+  const star = {
     x,
     y,
     size: 0.7 + Math.pow(rng(), 2.2) * 1.3,
@@ -34,14 +40,23 @@ function makeStar(rng: Rng, x: number, y: number): SkyStar {
     twinkleSpeed: 0.5 + 1.3 * rng(),
     phase: rng() * Math.PI * 2,
   };
+  if (mag !== undefined) {
+    star.size = Math.max(star.size, 1.2 + 0.55 * mag);
+    star.brightness = Math.max(star.brightness, 0.72 + 0.2 * mag);
+  }
+  return star;
 }
 
+/** Regular stars stay this far (fraction of the window height) from a constellation star. */
+const CONSTELLATION_CLEAR = 0.03;
+
 /**
- * Seeded star field plus `extra` stars at fixed places (G4 adds the letter stars here).
- * Extra stars draw their size, brightness and twinkle from the same generator, so they
- * cannot be told apart from the others.
+ * Seeded star field plus `extra` stars at fixed places (the stars of Orion for step 7).
+ * Extra stars draw their size, brightness and twinkle from the same generator; with `mag` they
+ * are only lifted a little (see StarPoint.mag). `aspect` is the window width over its height.
  */
-export function createStarField(seed = SKY_SEED, extra: readonly StarPoint[] = [], count = SKY_STAR_COUNT): SkyStar[] {
+export function createStarField(seed = SKY_SEED, extra: readonly StarPoint[] = [], count = SKY_STAR_COUNT, aspect = 16 / 9): SkyStar[] {
+  const figure = extra.filter((p) => p.mag !== undefined);
   const rng = mulberry32(seed);
   const stars: SkyStar[] = [];
   while (stars.length < count) {
@@ -51,9 +66,10 @@ export function createStarField(seed = SKY_SEED, extra: readonly StarPoint[] = [
     const dx = (x - MOON.x) * 1.6;
     const dy = y - MOON.y;
     if (dx * dx + dy * dy < 0.085 * 0.085) continue;
+    if (figure.some((p) => Math.hypot((p.x - x) * aspect, p.y - y) < CONSTELLATION_CLEAR)) continue;
     stars.push(makeStar(rng, x, y));
   }
-  for (const p of extra) stars.push(makeStar(rng, p.x, p.y));
+  for (const p of extra) stars.push(makeStar(rng, p.x, p.y, p.mag));
   return stars;
 }
 
