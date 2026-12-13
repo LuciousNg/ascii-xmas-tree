@@ -167,38 +167,17 @@ body {
   padding: var(--space-sm) var(--space-md);
 }
 
-/* Hairline between sections that fades at both ends, so the glass reads as one sheet. */
 .tab-section + .tab-section {
-  border-top: 0;
-  background:
-    linear-gradient(90deg, transparent, var(--glass-line-strong) 18%, var(--glass-line-strong) 82%, transparent)
-    top / 100% var(--rule-hair) no-repeat;
-}
-
-.tab-section > .label {
-  font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  border-top: var(--rule-hair) solid var(--glass-line);
 }
 
 .tab-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
 }
 
-.tab-row .label {
-  font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.step-chip {
-  padding: 1px var(--space-xs);
-  border: var(--rule-hair) solid var(--glass-line);
-  border-radius: var(--radius-pill);
-  background: var(--glass-fill);
-  font-size: var(--text-xs);
+#tab-step-count {
   color: var(--color-ink-2);
 }
 
@@ -209,85 +188,48 @@ body {
   white-space: nowrap;
 }
 
-/* Seven pips, one per step: lit when done, the next one breathes. */
-.step-track {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: var(--space-xs);
-}
-
-.step-pip {
+/* Progress tracks. The step track is cut into seven cells, one per step;
+   main.ts only scales the fill, the mask draws the cells. */
+.slot {
   height: 5px;
-  border-radius: var(--radius-pill);
-  background: var(--glass-track);
-  transition:
-    background-color var(--dur-long) var(--ease-out),
-    box-shadow var(--dur-long) var(--ease-out);
-}
-
-.step-pip.is-done {
-  background: var(--color-accent);
-  box-shadow: 0 0 8px oklch(86% 0.1 215 / 0.35);
-}
-
-.step-pip.is-next {
-  background: oklch(86% 0.1 215 / 0.28);
-  animation: pip-breathe 2.4s var(--ease-in-out) infinite;
-}
-
-@keyframes pip-breathe {
-  50% {
-    background: oklch(86% 0.1 215 / 0.55);
-  }
-}
-
-/* The next gesture sits on its own slightly raised card. */
-.next-card {
   margin-top: var(--space-xs);
-  padding: var(--space-sm);
-  border: var(--rule-hair) solid var(--glass-line);
-  border-radius: var(--radius-control);
-  background: linear-gradient(160deg, oklch(86% 0.1 215 / 0.08), transparent 60%), var(--glass-fill);
+  overflow: clip;
+  border-radius: var(--radius-chip);
+  background: var(--glass-track);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
+  mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
 }
 
-.next-card.is-finished {
-  background: var(--glass-fill);
+.slot-fill {
+  height: 100%;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--dur-long) var(--ease-in-out);
 }
 
-.next-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.next-badge {
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+/* The hold meter: one thin continuous line that fills while a gesture is held
+   (main.ts eases it every frame). */
+.slot-hold {
+  height: 3px;
+  margin-top: var(--space-md);
   border-radius: var(--radius-pill);
-  background: var(--color-accent-dim);
-  box-shadow: inset 0 0 0 1px var(--color-accent-line);
-  font-size: var(--text-xs);
-  color: var(--color-accent);
+  -webkit-mask: none;
+  mask: none;
 }
 
-.next-badge:empty {
-  display: none;
+.slot-hold .slot-fill {
+  border-radius: inherit;
+  box-shadow: var(--glow-accent);
+  transition: none;
 }
 
 .tab-next-name {
-  min-width: 0;
+  margin-top: var(--space-2xs);
   font: 500 var(--text-md) / 1.25 var(--font-display);
   letter-spacing: -0.01em;
   color: var(--color-accent);
   white-space: nowrap;
-}
-
-.next-card.is-finished .tab-next-name {
-  color: var(--color-ink);
 }
 
 .tab-next-how {
@@ -295,64 +237,6 @@ body {
   color: var(--color-ink-2);
   font-size: var(--text-sm);
   line-height: 1.45;
-}
-
-.tab-next-how:empty {
-  display: none;
-}
-
-/* Hold meter: a soft track; the fill slides in (main.ts eases it every frame) with a bright
-   head, and glows a moment when the gesture is confirmed. */
-.hold {
-  margin-top: var(--space-sm);
-}
-
-.hold[hidden] {
-  display: none;
-}
-
-.hold-track {
-  position: relative;
-  height: 6px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--glass-track);
-}
-
-.hold-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, oklch(86% 0.1 215 / 0.25), var(--color-accent));
-  transform: translateX(-100%);
-  will-change: transform;
-}
-
-.hold-fill::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-pill);
-  background: oklch(97% 0.04 215);
-  box-shadow: 0 0 10px 2px oklch(86% 0.1 215 / 0.8);
-  transform: translate(30%, -50%);
-  opacity: 0;
-  transition: opacity var(--dur-short) var(--ease-out);
-}
-
-.hold.is-active .hold-fill::after {
-  opacity: 1;
-}
-
-.hold.is-full .hold-track {
-  box-shadow: 0 0 12px oklch(86% 0.1 215 / 0.55);
-}
-
-.hold.is-full .hold-fill {
-  background: linear-gradient(90deg, var(--color-accent), oklch(96% 0.05 215));
 }
 
 .tab-note {
@@ -378,23 +262,9 @@ body {
   overflow: hidden;
   justify-content: flex-start;
   gap: 5px;
-  min-height: 38px;
+  min-height: 36px;
   padding: 0 7px;
   font-size: 0.8125rem;
-}
-
-/* The tree's current color, on the color button. */
-.theme-swatch {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  margin-left: auto;
-  border-radius: var(--radius-pill);
-  box-shadow: 0 0 0 2px oklch(100% 0 0 / 0.12), 0 0 8px currentColor;
-}
-
-.btn:disabled .theme-swatch {
-  opacity: 0.4;
 }
 
 .tab-status {
@@ -427,28 +297,6 @@ body {
   color: var(--color-ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.status-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 6px;
-  vertical-align: 1px;
-  border-radius: var(--radius-pill);
-  background: var(--color-muted);
-  opacity: 0.6;
-}
-
-.tab-status[data-state='running'] .status-dot {
-  background: var(--color-live);
-  opacity: 1;
-  box-shadow: 0 0 6px var(--color-live);
-}
-
-.tab-status.is-error .status-dot {
-  background: var(--color-error);
-  opacity: 1;
 }
 
 .tab-status #status-gesture {
@@ -678,8 +526,7 @@ body.is-intro .camera-widget {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal-card,
-  .step-pip.is-next {
+  .modal-card {
     animation: none;
   }
 }
@@ -1110,7 +957,7 @@ body.is-intro .camera-widget {
 }
 
 /* Button labels change with the camera state; they never push the button wider. */
-.tab-actions .btn > span:not(.icon-slot, .theme-swatch) {
+.tab-actions .btn > span:last-child {
   min-width: 0;
   padding-block: 0.25em;
   overflow: hidden;

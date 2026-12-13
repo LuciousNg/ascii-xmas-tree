@@ -101,8 +101,6 @@ const SKY_STAR_COLOR = '#EEF2FF';
 const SKY_SNOW_COLOR = '#DCE8FF';
 const MOON_COLORS = ['#857C62', '#C8B987', '#F3E3A6', '#FFF7D9'] as const;
 const MOON_RAMP = ['.', ':', '*', '#', '@'] as const;
-/** Middle of the lit crescent, in moon radii from the disc's center (see moonShade). */
-const MOON_LIT = { x: 0.42, y: 0.22 } as const;
 const DROP_COLORS = ['#DFF6FF', '#8FCFF5'] as const;
 const STAR_CORE = '#FFF4C4';
 const STAR_RAY = '#F2DE96';
@@ -213,6 +211,42 @@ interface Spark {
   reach: number;
 }
 
+/**
+ * The moon's glow for a moon of radius r (CSS px): the crescent's shape (see moonShade) in warm
+ * light, blurred twice. Canvas shadows blur in every browser; the shape is drawn off the canvas
+ * so only its shadow lands.
+ */
+function buildMoonGlow(r: number, dpr: number): HTMLCanvasElement {
+  const size = Math.ceil(r * 7.4);
+  const shape = document.createElement('canvas');
+  shape.width = shape.height = Math.ceil(size * dpr);
+  const sc = shape.getContext('2d')!;
+  sc.scale(dpr, dpr);
+  sc.fillStyle = '#fff';
+  sc.beginPath();
+  sc.arc(size / 2, size / 2, r, 0, Math.PI * 2);
+  sc.fill();
+  sc.globalCompositeOperation = 'destination-out';
+  sc.beginPath();
+  sc.arc(size / 2 - 0.48 * r, size / 2 - 0.24 * r, 0.9 * r, 0, Math.PI * 2);
+  sc.fill();
+
+  const out = document.createElement('canvas');
+  out.width = out.height = shape.width;
+  const g = out.getContext('2d')!;
+  const away = out.width * 2;
+  const pass = (blur: number, color: string) => {
+    g.shadowColor = color;
+    g.shadowBlur = blur * dpr;
+    g.shadowOffsetX = away;
+    g.drawImage(shape, -away, 0);
+  };
+  pass(2.2 * r, 'rgba(255, 236, 190, 0.32)');
+  pass(0.9 * r, 'rgba(255, 238, 196, 0.38)');
+  pass(0.3 * r, 'rgba(255, 242, 205, 0.4)');
+  return out;
+}
+
 export class AsciiRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -245,6 +279,8 @@ export class AsciiRenderer {
    * first only), and for each shown figure its stars in CSS px and its first index in `stars`.
    */
   private figurePick: number[] = pickConstellations(Math.random, 2);
+  private moonGlow: HTMLCanvasElement | null = null;
+  private moonGlowKey = '';
   private figures: Array<{ c: Constellation; px: Array<{ x: number; y: number }>; start: number }> = [];
   private readonly spinSparks: SpinSpark[] = [];
   private sparkAccumulator = 0;
@@ -764,35 +800,20 @@ export class AsciiRenderer {
   }
 
   /**
-   * The moon's light on the backdrop, behind every glyph: a smooth warm glow centered on the lit
-   * crescent (a real crescent lights the sky round its bright limb, not round the whole disc),
-   * fading out over about three radii, and the unlit part of the disc barely lighter than the sky
-   * (earthshine), so the crescent reads as part of a round moon.
+   * The moon's light on the backdrop, behind every glyph: light spreads only from the lit
+   * crescent itself (its own shape, blurred), close and warm, then wide and faint. The dark
+   * part of the disc gets nothing, so no ring or ghost disc shows round the whole moon.
+   * Built once per window size (blur is costly), drawn every frame.
    */
   private drawMoonGlow(): void {
-    const ctx = this.ctx;
     const r = MOON.radius * Math.min(this.width, this.height);
-    const mx = MOON.x * this.width;
-    const my = MOON.y * this.height;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(mx, my, r * 0.97, 0, Math.PI * 2);
-    const disc = ctx.createRadialGradient(mx - 0.3 * r, my - 0.2 * r, 0, mx, my, r);
-    disc.addColorStop(0, 'rgba(150, 162, 190, 0.025)');
-    disc.addColorStop(1, 'rgba(150, 162, 190, 0.05)');
-    ctx.fillStyle = disc;
-    ctx.fill();
-    const gx = mx + MOON_LIT.x * r;
-    const gy = my + MOON_LIT.y * r;
-    const outer = 3.4 * r;
-    const g = ctx.createRadialGradient(gx, gy, 0.5 * r, gx, gy, outer);
-    g.addColorStop(0, 'rgba(255, 238, 190, 0.17)');
-    g.addColorStop(0.25, 'rgba(255, 236, 186, 0.085)');
-    g.addColorStop(0.55, 'rgba(240, 228, 200, 0.03)');
-    g.addColorStop(1, 'rgba(240, 228, 200, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(gx - outer, gy - outer, 2 * outer, 2 * outer);
-    ctx.restore();
+    const key = `${Math.round(r * 100)}:${this.dpr}`;
+    if (!this.moonGlow || this.moonGlowKey !== key) {
+      this.moonGlow = buildMoonGlow(r, this.dpr);
+      this.moonGlowKey = key;
+    }
+    const size = this.moonGlow.width / this.dpr;
+    this.ctx.drawImage(this.moonGlow, MOON.x * this.width - size / 2, MOON.y * this.height - size / 2, size, size);
   }
 
   // ---------- Step 1 ----------

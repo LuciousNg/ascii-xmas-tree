@@ -10,7 +10,7 @@ import { GestureRecorder, Recording } from './gestureRecorder';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
-import { COLOR_THEMES, FINAL_STATE, LAST_SEQUENTIAL_STATE, StateId } from './types';
+import { FINAL_STATE, LAST_SEQUENTIAL_STATE, StateId } from './types';
 import { EXTRA_GUIDE, EXTRAS_UNLOCK_NOTE, GuideEntry, STEP_GUIDE, StepWithGesture } from './gestureGuide';
 import {
   ICON_CAMERA,
@@ -147,7 +147,6 @@ interface SidePanelRefs {
   cameraBtnText: HTMLElement;
   statusEl: HTMLElement;
   holdFillEl: HTMLElement;
-  holdEl: HTMLElement;
   setSound(on: boolean): void;
 }
 
@@ -174,31 +173,22 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
   if (window.matchMedia('(max-width: 40rem), (max-height: 30rem)').matches) setOpen(false);
 
   const stepCountEl = byId('tab-step-count');
+  const stepFillEl = byId('step-fill');
   const stepSlotEl = byId('step-slot');
-  const pips = [...stepSlotEl.querySelectorAll<HTMLElement>('.step-pip')];
-  const nextNumEl = byId('tab-next-num');
-  const nextCardEl = byId('next-card');
-  const swatchEl = byId('theme-swatch');
 
   const render = () => {
     const state = stateMachine.getState();
     const view = buildPanelView(state, stateMachine.getTheme());
     doneEl.textContent = view.done;
     stepCountEl.textContent = `${state}/${FINAL_STATE}`;
-    pips.forEach((pip, i) => {
-      pip.classList.toggle('is-done', i < state);
-      pip.classList.toggle('is-next', i === state);
-    });
+    stepFillEl.style.transform = `scaleX(${state / FINAL_STATE})`;
     stepSlotEl.setAttribute('aria-valuenow', String(state));
     nextNameEl.textContent = view.next ? view.next.name : 'Đã xong tất cả các bước';
-    nextNumEl.textContent = view.next ? String(state + 1) : '';
     nextHowEl.textContent = view.next?.how ?? '';
-    nextCardEl.classList.toggle('is-finished', !view.next);
     noteEl.textContent = view.note;
     byId('hold-slot').hidden = !view.next;
     themeBtn.disabled = !view.themeEnabled;
     themeBtn.title = view.themeTitle;
-    swatchEl.style.background = COLOR_THEMES[stateMachine.getTheme()].outer;
   };
   stateMachine.subscribe(render);
   stateMachine.subscribeTheme(render);
@@ -217,7 +207,6 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     cameraBtnText: byId('btn-camera-text'),
     statusEl: byId('tab-status'),
     holdFillEl: byId('hold-fill'),
-    holdEl: byId('hold-slot'),
     setSound(on) {
       soundBtn.classList.toggle('is-on', on);
       soundBtn.setAttribute('aria-pressed', String(on));
@@ -256,7 +245,7 @@ function bootstrap(): void {
   let recordNote = '';
 
   const panel = createSidePanel(stateMachine, createGestureList());
-  const { cameraBtn, cameraBtnText, statusEl: liveStatusEl, holdFillEl, holdEl } = panel;
+  const { cameraBtn, cameraBtnText, statusEl: liveStatusEl, holdFillEl } = panel;
 
   const keyboard = new KeyboardController({
     onReset: () => stateMachine.reset(),
@@ -336,9 +325,7 @@ function bootstrap(): void {
   const updateHoldMeter = (dt: number, now: number) => {
     const flashing = now < holdFlashUntil;
     holdShown = flashing ? 1 : easeHold(holdShown, holdTarget, dt);
-    holdFillEl.style.transform = `translateX(${(holdShown - 1) * 100}%)`;
-    holdEl.classList.toggle('is-active', holdShown > 0.01);
-    holdEl.classList.toggle('is-full', flashing || holdShown > 0.995);
+    holdFillEl.style.transform = `scaleX(${holdShown})`;
   };
   stateMachine.subscribe(() => {
     const state = stateMachine.getState();
