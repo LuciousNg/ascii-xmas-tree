@@ -17,12 +17,20 @@ import { createServer } from 'vite';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const shotsDir = resolve(root, 'shots');
 
+// Phones (portrait and landscape), a tablet, then the desktop sizes.
 const VIEWPORTS = [
+  [375, 812],
+  [812, 375],
+  [768, 1024],
   [1024, 600],
   [1280, 720],
   [1366, 768],
+  [1440, 900],
   [1920, 1080],
 ];
+
+/** Below this a panel may scroll inside itself; at desktop sizes nothing may scroll. */
+const isCompact = (w, h) => w < 1024 || h < 600;
 
 /** Each state starts from a fresh page load. */
 const STATES = {
@@ -43,8 +51,17 @@ const STATES = {
     await page.evaluate(showMainUi);
     for (const k of ['d', '7', 'd']) await page.keyboard.press(k);
   },
+  // On a phone the tab starts folded; this opens it so its content is checked too.
+  panel: async (page) => {
+    await page.evaluate(showMainUi);
+    if (!(await page.$('#side-tab.is-open'))) await page.click('#tab-toggle');
+  },
   list: async (page) => {
     await page.evaluate(showMainUi);
+    if (!(await page.$('#side-tab.is-open'))) {
+      await page.click('#tab-toggle');
+      await page.waitForTimeout(300);
+    }
     await page.click('#btn-list');
   },
 };
@@ -61,7 +78,7 @@ function showMainUi() {
 }
 
 /** Runs inside the page. Returns a list of problems. */
-function measure() {
+function measure(compact) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const issues = [];
@@ -80,7 +97,14 @@ function measure() {
     }
     return el.getClientRects().length > 0;
   };
-  const skip = (el) => el.closest('.debug-panel, svg, canvas, video, script, style');
+  // Also skipped: a folded tab (inert, off screen on purpose) and text hidden for screen readers only.
+  const srOnly = (el) => {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (getComputedStyle(n).clipPath === 'inset(50%)') return true;
+    }
+    return false;
+  };
+  const skip = (el) => el.closest('.debug-panel, svg, canvas, video, script, style, [inert]') || srOnly(el);
 
   // Words of the element's own text nodes, each with its box.
   const wordBoxes = (el) => {
@@ -118,8 +142,19 @@ function measure() {
     blocks.get(block).push(...words);
   }
 
+  // On small windows a panel may scroll: text below its fold is reachable, so only
+  // horizontal spill counts there.
+  const inScroller = (el) => {
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      if (['auto', 'scroll'].includes(getComputedStyle(n).overflowY)) return true;
+    }
+    return false;
+  };
+
   for (const [block, words] of blocks) {
     const name = label(block);
+    const scrolls = compact && inScroller(block);
+    const outV = (r, top, bottom) => !scrolls && (r.top < top - 0.5 || r.bottom > bottom + 0.5);
     // Line = group of words sharing (about) the same vertical center.
     const centers = [];
     for (const w of words) {
@@ -139,7 +174,7 @@ function measure() {
 
     for (const w of words) {
       const r = w.rect;
-      if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5) {
+      if (r.left < -0.5 || r.right > vw + 0.5 || outV(r, 0, vh)) {
         issues.push(['c', `${name}: chữ "${w.word}" ra ngoài cửa sổ`]);
         break;
       }
@@ -178,7 +213,7 @@ function measure() {
       const box = a.getBoundingClientRect();
       for (const w of words) {
         const r = w.rect;
-        if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) {
+        if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || outV(r, box.top, box.bottom)) {
           issues.push(['d', `${name}: chữ "${w.word}" bị ${label(a)} cắt`]);
           break outer;
         }
@@ -195,7 +230,7 @@ function measure() {
     const cs = getComputedStyle(el);
     const scrollY = ['auto', 'scroll'].includes(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
     const scrollX = ['auto', 'scroll'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
-    if (scrollX || scrollY) issues.push(['c', `${label(el)}: có thanh cuộn`]);
+    if ((scrollX || scrollY) && !compact) issues.push(['c', `${label(el)}: có thanh cuộn`]);
     if (cs.position === 'fixed' && el.id !== 'scene' && !el.classList.contains('modal') && !el.classList.contains('intro')) {
       const r = el.getBoundingClientRect();
       if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5) {
@@ -237,7 +272,7 @@ try {
       await page.evaluate(() => document.fonts.ready);
       await setup(page);
       await page.waitForTimeout(400);
-      const issues = await page.evaluate(measure);
+      const issues = await page.evaluate(measure, isCompact(w, h));
       await page.screenshot({ path: resolve(shotsDir, `${w}x${h}-${state}.png`) });
       const count = (k) => issues.filter(([kind]) => kind === k).length;
       table.push({ size: `${w}x${h}`, state, a: count('a'), b: count('b'), c: count('c'), d: count('d'), e: count('e') });

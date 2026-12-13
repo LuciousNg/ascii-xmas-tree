@@ -67,6 +67,8 @@ function guideItem(entry: GuideEntry, num: string): HTMLLIElement {
     const el = document.createElement('span');
     el.className = cls;
     el.textContent = text;
+    // On a phone the row stacks and these may take two lines; on wider windows they stay on one.
+    if (cls === 'guide-how' || cls === 'guide-purpose') el.dataset.wrap = '';
     li.appendChild(el);
   }
   return li;
@@ -117,7 +119,11 @@ function createGestureList(): GestureListRefs {
 
   return {
     open(currentNext) {
-      for (const { id, li } of stepItems) li.classList.toggle('is-current', id === currentNext);
+      for (const { id, li } of stepItems) {
+        li.classList.toggle('is-current', id === currentNext);
+        if (id === currentNext) li.setAttribute('aria-current', 'step');
+        else li.removeAttribute('aria-current');
+      }
       opener = document.activeElement as HTMLElement | null;
       modal.hidden = false;
       byId('gesture-list-close').focus();
@@ -144,17 +150,21 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
   const soundBtn = byId<HTMLButtonElement>('btn-sound');
   const themeBtn = byId<HTMLButtonElement>('btn-theme');
 
-  toggle.addEventListener('click', () => {
-    const open = !tab.classList.contains('is-open');
+  const setOpen = (open: boolean) => {
     tab.classList.toggle('is-open', open);
     // A folded tab is off screen: keep its buttons out of the keyboard order.
     tab.querySelector<HTMLElement>('.side-tab-panel')!.inert = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.title = open ? 'Thu gọn bảng' : 'Mở bảng';
-  });
+    toggle.setAttribute('aria-label', toggle.title);
+  };
+  toggle.addEventListener('click', () => setOpen(!tab.classList.contains('is-open')));
+  // On a phone the open tab would cover the tree: start folded there.
+  if (window.matchMedia('(max-width: 40rem), (max-height: 30rem)').matches) setOpen(false);
 
   const stepCountEl = byId('tab-step-count');
   const stepFillEl = byId('step-fill');
+  const stepSlotEl = byId('step-slot');
 
   const render = () => {
     const state = stateMachine.getState();
@@ -162,6 +172,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     doneEl.textContent = view.done;
     stepCountEl.textContent = `${state}/${FINAL_STATE}`;
     stepFillEl.style.transform = `scaleX(${state / FINAL_STATE})`;
+    stepSlotEl.setAttribute('aria-valuenow', String(state));
     nextNameEl.textContent = view.next ? view.next.name : 'Đã xong tất cả các bước';
     nextHowEl.textContent = view.next?.how ?? '';
     noteEl.textContent = view.note;

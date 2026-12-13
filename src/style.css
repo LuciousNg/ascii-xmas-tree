@@ -59,7 +59,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: var(--space-xs);
-  min-height: 40px;
+  min-height: var(--target);
   padding: 0 var(--space-md);
   border: var(--rule-hair) solid var(--glass-line);
   border-radius: var(--radius-control);
@@ -133,7 +133,7 @@ body {
 }
 
 .btn-icon {
-  width: 40px;
+  width: var(--target);
   padding: 0;
 }
 
@@ -141,22 +141,25 @@ body {
 
 .side-tab {
   position: fixed;
-  top: var(--space-md);
-  left: var(--space-md);
+  top: var(--inset-top);
+  left: var(--inset-left);
   z-index: var(--z-raised);
-  width: 288px;
+  width: 18rem;
   transition:
     transform var(--dur-short) var(--ease-out),
     opacity var(--dur-short) var(--ease-out);
 }
 
 .side-tab:not(.is-open) {
-  transform: translateX(calc(-100% - var(--space-md)));
+  transform: translateX(calc(-100% - var(--inset-left)));
 }
 
+/* Fits whole at desktop sizes; scrolls inside itself only on a short window. */
 .side-tab-panel {
-  max-height: calc(100vh - 2 * var(--space-md));
-  overflow: clip;
+  max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border-radius: var(--radius-panel);
 }
 
@@ -266,7 +269,7 @@ body {
 
 .status-row {
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr);
+  grid-template-columns: 5rem minmax(0, 1fr);
   gap: var(--space-xs);
 }
 
@@ -306,7 +309,7 @@ body {
   top: var(--space-lg);
   left: calc(100% + var(--space-2xs));
   width: 28px;
-  height: 44px;
+  height: var(--target);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -317,6 +320,13 @@ body {
   transition:
     color var(--dur-micro) var(--ease-out),
     border-color var(--dur-micro) var(--ease-out);
+}
+
+/* The visible notch is narrow; the hit area reaches a full target. */
+.tab-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0 -8px;
 }
 
 .tab-handle:hover {
@@ -346,8 +356,8 @@ body {
 
 .replay-btn {
   position: fixed;
-  top: var(--space-md);
-  right: var(--space-md);
+  top: var(--inset-top);
+  right: var(--inset-right);
   z-index: var(--z-raised);
 }
 
@@ -364,11 +374,11 @@ body {
 
 .camera-widget {
   position: fixed;
-  right: var(--space-md);
-  bottom: var(--space-md);
+  right: var(--inset-right);
+  bottom: var(--inset-bottom);
   z-index: var(--z-raised);
-  width: 256px;
-  height: 192px;
+  width: var(--camera-w);
+  height: var(--camera-h);
   overflow: clip;
   border-radius: var(--radius-panel);
   transition: opacity var(--dur-short) var(--ease-out);
@@ -426,7 +436,7 @@ body {
 .credit {
   position: fixed;
   left: 50%;
-  bottom: var(--space-xs);
+  bottom: max(var(--space-xs), env(safe-area-inset-bottom));
   z-index: var(--z-base);
   transform: translateX(-50%);
   padding: var(--space-3xs) var(--space-sm);
@@ -465,7 +475,7 @@ body.is-intro .camera-widget {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-lg);
+  padding: var(--space-md);
   background: var(--color-scrim);
 }
 
@@ -474,9 +484,11 @@ body.is-intro .camera-widget {
 }
 
 .modal-card {
-  width: min(960px, 100%);
+  width: min(60rem, 100%);
   max-height: 100%;
-  overflow: clip;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: var(--space-md) var(--space-lg) var(--space-xs);
   border-radius: var(--radius-panel);
   background: var(--glass-strong);
@@ -511,7 +523,7 @@ body.is-intro .camera-widget {
 
 .guide-row {
   display: grid;
-  grid-template-columns: 24px 184px minmax(0, 1fr) 216px;
+  grid-template-columns: 1.5rem 11.5rem minmax(0, 1fr) 13.5rem;
   gap: var(--space-md);
   align-items: baseline;
   padding: var(--space-2xs) 0;
@@ -679,4 +691,142 @@ body.is-intro .camera-widget {
 .debug-config input:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
+}
+
+/* ---------- Narrower windows ---------- */
+
+/* Tablet and phone landscape: the credit moves left so it clears the camera,
+   and the gesture list puts what each gesture does under how to do it. */
+@media (max-width: 60rem) {
+  .credit {
+    left: var(--inset-left);
+    max-width: calc(100% - var(--inset-left) - var(--camera-w) - var(--inset-right) - var(--space-md));
+    transform: none;
+    white-space: normal;
+  }
+
+  .side-tab-panel {
+    max-height: calc(100dvh - var(--inset-top) - var(--inset-bottom) - 2.5rem);
+  }
+
+  .guide-row {
+    grid-template-columns: 1.5rem 11.5rem minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .guide-purpose {
+    grid-column: 3;
+  }
+}
+
+/* Phone landscape: a smaller camera and a lower, smaller intro. */
+@media (max-height: 30rem) {
+  :root {
+    --camera-w: 160px;
+    --camera-h: 120px;
+  }
+
+  .intro {
+    gap: var(--space-xs);
+    padding-top: 5vh;
+  }
+
+  .intro h1 {
+    font-size: var(--text-2xl);
+  }
+
+  .btn-start {
+    min-height: var(--target);
+  }
+}
+
+/* Phone portrait. */
+@media (max-width: 40rem) {
+  :root {
+    --edge: var(--space-sm);
+    --camera-w: 128px;
+    --camera-h: 96px;
+  }
+
+  /* Leaves room on the right for the replay button beside the tab handle. */
+  .side-tab {
+    width: min(18rem, 100vw - var(--inset-left) - var(--inset-right) - var(--target) - 44px);
+  }
+
+  .tab-section {
+    padding-inline: var(--space-md);
+  }
+
+  .tab-actions {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--space-sm);
+  }
+
+  .replay-btn {
+    width: var(--target);
+    padding: 0;
+  }
+
+  .replay-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .modal {
+    padding: var(--edge);
+  }
+
+  .modal-card {
+    padding-inline: var(--space-md);
+  }
+
+  .guide-row {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    column-gap: var(--space-xs);
+    white-space: normal;
+  }
+
+  .guide-how,
+  .guide-purpose {
+    grid-column: 2;
+  }
+
+  .guide-how,
+  .guide-purpose,
+  .author-text {
+    text-wrap: pretty;
+  }
+
+  .modal-label {
+    white-space: normal;
+  }
+
+  .label-note {
+    display: block;
+    margin-left: 0;
+  }
+
+  .author {
+    flex-wrap: wrap;
+    row-gap: var(--space-2xs);
+    white-space: normal;
+  }
+
+  .author-links {
+    margin-left: 0;
+  }
+
+  .intro h1 {
+    font-size: clamp(2rem, 9vw, 3.5rem);
+  }
+
+  .intro p {
+    max-width: 30ch;
+    white-space: normal;
+    text-wrap: balance;
+  }
 }

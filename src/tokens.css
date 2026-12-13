@@ -10,7 +10,7 @@
   --text-display-s: 1.375rem; --text-display: 1.75rem; --text-section: 1.125rem; --text-title: 1rem; --text-lead: 1rem;
   --text-intro: 3.5rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 200ms; --dur-long: 400ms;
+  --dur-micro: 150ms; --dur-short: 200ms; --dur-long: 400ms;
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 
@@ -52,6 +52,15 @@
   --shadow-float: 0 1px 0 oklch(0% 0 0 / 0.35), 0 16px 40px -12px oklch(0% 0 0 / 0.7);
   --shadow-control: 0 1px 2px oklch(0% 0 0 / 0.4);
   --glow-accent: 0 0 14px oklch(86% 0.1 215 / 0.45);
+
+  /* Edges: the gap from the window, kept clear of notches and home bars */
+  --edge: var(--space-md);
+  --inset-top: max(var(--edge), env(safe-area-inset-top));
+  --inset-right: max(var(--edge), env(safe-area-inset-right));
+  --inset-bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --inset-left: max(var(--edge), env(safe-area-inset-left));
+  --target: 44px;
+  --camera-w: 256px; --camera-h: 192px;
 
   /* Shape */
   --radius-panel: 16px; --radius-control: 10px; --radius-chip: 6px; --radius-pill: 999px; --rule-hair: 1px;

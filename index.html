@@ -2,7 +2,8 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#06080d" />
     <meta name="description" content="Dựng cây thông Noel bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam, chạy hoàn toàn trên trình duyệt." />
     <title>Cây thông Noel ký tự</title>
     <link rel="stylesheet" href="./src/style.css" />
@@ -17,8 +18,8 @@
             <span class="label">Vừa xong</span>
             <span class="label num" id="tab-step-count">0/7</span>
           </div>
-          <div class="tab-done" id="tab-done"></div>
-          <div class="slot" aria-hidden="true"><div class="slot-fill" id="step-fill"></div></div>
+          <div class="tab-done" id="tab-done" aria-live="polite"></div>
+          <div class="slot" id="step-slot" role="progressbar" aria-label="Tiến độ dựng cây" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0"><div class="slot-fill" id="step-fill"></div></div>
         </section>
 
         <section class="tab-section">
@@ -31,16 +32,16 @@
 
         <section class="tab-section tab-actions">
           <button type="button" class="btn" id="btn-sound" aria-pressed="false">
-            <span class="icon-slot" data-icon="sound-off"></span><span>Âm thanh</span>
+            <span class="icon-slot" data-icon="sound-off" aria-hidden="true"></span><span>Âm thanh</span>
           </button>
           <button type="button" class="btn" id="btn-list" aria-haspopup="dialog">
-            <span class="icon-slot" data-icon="list"></span><span>Danh sách</span>
+            <span class="icon-slot" data-icon="list" aria-hidden="true"></span><span>Danh sách</span>
           </button>
           <button type="button" class="btn" id="btn-theme">
-            <span class="icon-slot" data-icon="theme"></span><span>Màu cây</span>
+            <span class="icon-slot" data-icon="theme" aria-hidden="true"></span><span>Màu cây</span>
           </button>
           <button type="button" class="btn" id="btn-camera">
-            <span class="icon-slot" data-icon="camera"></span><span id="btn-camera-text">Bật camera</span>
+            <span class="icon-slot" data-icon="camera" aria-hidden="true"></span><span id="btn-camera-text">Bật camera</span>
           </button>
         </section>
 
@@ -54,13 +55,13 @@
         </section>
       </div>
 
-      <button type="button" class="tab-handle" id="tab-toggle" aria-expanded="true" aria-controls="side-tab" title="Thu gọn bảng">
-        <span class="icon-slot" data-icon="chevron"></span>
+      <button type="button" class="tab-handle" id="tab-toggle" aria-expanded="true" aria-controls="side-tab" aria-label="Thu gọn bảng" title="Thu gọn bảng">
+        <span class="icon-slot" data-icon="chevron" aria-hidden="true"></span>
       </button>
     </aside>
 
     <button type="button" class="btn replay-btn" id="btn-replay" title="Quay về màn hình đầu">
-      <span class="icon-slot" data-icon="replay"></span><span>Chơi lại</span>
+      <span class="icon-slot" data-icon="replay" aria-hidden="true"></span><span class="replay-text">Chơi lại</span>
     </button>
 
     <div id="camera-widget" class="camera-widget is-hidden">
@@ -69,7 +70,7 @@
       <span class="camera-label">Camera</span>
     </div>
 
-    <footer class="credit">
+    <footer class="credit" data-wrap>
       Làm bởi <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">Lucious</a> (Nguyễn Phúc
       Bình) bằng ký tự và ánh sáng
     </footer>
@@ -78,18 +79,18 @@
       <div class="modal-card">
         <header class="modal-header">
           <h2 id="gesture-list-title">Danh sách cử chỉ</h2>
-          <button type="button" class="btn btn-icon" id="gesture-list-close" title="Đóng">
-            <span class="icon-slot" data-icon="close"></span>
+          <button type="button" class="btn btn-icon" id="gesture-list-close" aria-label="Đóng danh sách" title="Đóng">
+            <span class="icon-slot" data-icon="close" aria-hidden="true"></span>
           </button>
         </header>
 
         <div class="label modal-label">Làm lần lượt</div>
         <ol class="guide-list" id="guide-steps"></ol>
 
-        <div class="label modal-label">Cử chỉ thêm<span class="label-note" id="guide-extras-note"></span></div>
+        <div class="label modal-label" data-wrap>Cử chỉ thêm<span class="label-note" id="guide-extras-note"></span></div>
         <ul class="guide-list" id="guide-extras"></ul>
 
-        <footer class="author">
+        <footer class="author" data-wrap>
           <span class="author-name">Lucious (Nguyễn Phúc Bình)</span>
           <span class="author-text">Làm trang này bằng ký tự, ánh sáng và cử chỉ tay</span>
           <span class="author-links">
@@ -101,8 +102,8 @@
     </div>
 
     <div id="intro" class="intro">
-      <h1>Cây thông Noel ký tự</h1>
-      <p>Dựng cây thông bằng cử chỉ tay, hình camera chỉ xử lý trên máy bạn</p>
+      <h1 data-wrap>Cây thông Noel ký tự</h1>
+      <p data-wrap>Dựng cây thông bằng cử chỉ tay, hình camera chỉ xử lý trên máy bạn</p>
       <button type="button" class="btn btn-primary btn-start" id="btn-start">Bắt đầu</button>
     </div>
 
