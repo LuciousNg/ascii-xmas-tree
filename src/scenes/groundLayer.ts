@@ -10,11 +10,12 @@ import { TREE_HEIGHT } from './treeLayer';
 export const GROUND_RADIUS = 300;
 
 /** Earth glyphs from faint to bright; the last one is a pebble. */
-export const GROUND_GLYPHS = ['.', '-', '~', '+', '=', 'o'] as const;
-export const GROUND_COLORS = ['#36342F', '#4F4A40', '#6E6552', '#958869', '#BBAA83', '#8E8B84'] as const;
+export const GROUND_GLYPHS = ['-', '~', '-', '+', '=', 'o'] as const;
+/** Close steps from a dim earth to a pale one: the soil reads as one surface, not bright stripes on black. */
+export const GROUND_COLORS = ['#3F3B33', '#4D483D', '#5E574A', '#726957', '#8D8268', '#8E8B84'] as const;
 const PEBBLE = GROUND_GLYPHS.length - 1;
-export const TUFT_GLYPHS = ['"', 'v', 'w', "'"] as const;
-export const TUFT_COLORS = ['#55775A', '#6F9A6A'] as const;
+export const TUFT_GLYPHS = ['v', 'w', '"', 'V'] as const;
+export const TUFT_COLORS = ['#6E9D63', '#8DBE76', '#5F8C58'] as const;
 
 export interface GroundSample {
   /** Index into GROUND_GLYPHS, -1 for an empty cell. */
@@ -79,12 +80,13 @@ export function groundField(x: number, z: number): GroundField {
   // Lit by the tree: bright near its foot, darker toward the rim; the tree's shadow falls right.
   const lit = 1 - 0.6 * Math.pow(edge, 1.2);
   // No per-point grain: as the ground turns, grain would make cells flicker every frame.
-  let v = lit * (0.22 + 0.62 * furrow + 0.28 * clod);
+  // Furrows and clods are gentle variations on a filled surface, so few cells are left empty.
+  let v = lit * (0.42 + 0.38 * furrow + 0.24 * clod);
   // The rim breaks up into loose crumbs instead of ending on a hard line.
   if (edge > 0.8 && crumb < (edge - 0.8) * 3.5) v -= 0.4;
   // Grass in clumps toward the rim, never right under the tree.
   const clump = valueNoise(x * 0.035, z * 0.035, 11);
-  const tuftOk = edge > 0.55 && clump > 0.62 && hash01(Math.round(x / 6), Math.round(z / 4), 12) < 0.3;
+  const tuftOk = edge > 0.5 && clump > 0.58 && hash01(Math.round(x / 5), Math.round(z / 3), 12) < 0.4;
   const tuft = tuftOk ? Math.floor(hash01(Math.round(x), Math.round(z), 3) * TUFT_GLYPHS.length) : -1;
   const pebble = edge < 0.9 && hash01(Math.round(x / 4), Math.round(z / 3), 13) < 0.01;
   return { v: Math.max(0, v), tuft, pebble };
@@ -111,8 +113,8 @@ export function groundLevel(v: number, pebble: boolean, r01: number, front = 2, 
   if (w > 0.74) return 4;
   if (w > 0.6) return 3;
   if (w > 0.46) return 2;
-  if (w > 0.33) return 1;
-  if (w > 0.22) return 0;
+  if (w > 0.32) return 1;
+  if (w > 0.14) return 0;
   return -1;
 }
 
