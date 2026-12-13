@@ -369,7 +369,7 @@ export class SoundEngine implements SoundSink {
 
   /**
    * Sprinkled snow: a soft rustle while flakes fall, louder with more of them (density 0..1).
-   * A fast wobble on its level makes it grainy; params move only on a real change.
+   * A slow, shallow sway keeps it alive without grain; params move only on a real change.
    */
   public setSprinkleHiss(density: number, when = this.now): void {
     const h = SOUND.sprinkleHiss;
@@ -398,7 +398,7 @@ export class SoundEngine implements SoundSink {
     const target = density < 0.01 || !this.enabled ? 0 : density;
     if (Math.abs(target - hs.lastLevel) < h.step && !(target === 0 && hs.lastLevel > 0)) return;
     hs.lastLevel = target;
-    hs.level.gain.setTargetAtTime(h.level * Math.sqrt(target), when, 0.35);
+    hs.level.gain.setTargetAtTime(h.level * Math.sqrt(target), when, h.glide);
   }
 
   /** Spin: a soft whoosh following the spin level 0..1; params move only on a real change. */
