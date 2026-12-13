@@ -97,11 +97,34 @@ export const REVEAL_BAND = 0.06;
 /** A bauble pops over this much of the tree's height, once the foliage under it is formed. */
 const ORNAMENT_POP = 0.1;
 
-/** Height of the sweep front, as a fraction of the tree height (ends past 1). */
-export function sweepHeight(g: number): number {
+/** Height of the bare trunk under the lowest tier, as a fraction of the tree height. */
+export const TRUNK_SHOWING = 0.215;
+/** The foliage starts forming once the trunk has grown this share of its bare height. */
+export const TRUNK_LEAD = 2 / 3;
+
+/** Top of the growing trunk, as a fraction of the tree height (ends past 1, like the sweep). */
+export function trunkHeight(g: number): number {
   // Nearly steady climb: eases in and out only at the ends.
   const x = clamp01(g / SWEEP_END);
   return (0.75 * x + 0.25 * smoothstep(0, 1, x)) * (1 + REVEAL_BAND);
+}
+
+/**
+ * Height of the sweep front (ring and foliage), as a fraction of the tree height (ends past 1).
+ * It runs up the bare trunk faster than the trunk grows, reaching the lowest tier when the trunk is
+ * TRUNK_LEAD of its height, so the foliage does not wait for the trunk; the trunk finishes under
+ * the forming foliage. Both reach the tip together.
+ */
+export function sweepHeight(g: number): number {
+  const t = trunkHeight(g);
+  const lead = TRUNK_SHOWING * TRUNK_LEAD;
+  const end = 1 + REVEAL_BAND;
+  return t <= lead ? (t * TRUNK_SHOWING) / lead : TRUNK_SHOWING + ((t - lead) * (end - TRUNK_SHOWING)) / (end - lead);
+}
+
+/** Trunk at normalized height hN: 0 before the trunk has grown there, 1 after. */
+export function trunkReveal(g: number, hN: number): number {
+  return clamp01((trunkHeight(g) - hN) / REVEAL_BAND);
 }
 
 /** Foliage at normalized height hN (0 ground, 1 tip): 0 before the sweep, 1 after. */

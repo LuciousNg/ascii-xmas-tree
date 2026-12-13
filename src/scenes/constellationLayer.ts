@@ -80,8 +80,8 @@ export interface Meteor {
 }
 
 export const METEOR_FIRST = 2;
-export const METEOR_GAP_MIN = 5;
-export const METEOR_GAP_MAX = 10;
+export const METEOR_GAP_MIN = 4;
+export const METEOR_GAP_MAX = 7;
 /** Never lower than this (fraction of the window height). */
 export const METEOR_FLOOR = 0.55;
 export const METEOR_SEED = 4417;

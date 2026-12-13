@@ -15,6 +15,10 @@ import {
   sproutGrowth,
   sweepGlow,
   sweepHeight,
+  trunkHeight,
+  trunkReveal,
+  TRUNK_LEAD,
+  TRUNK_SHOWING,
 } from '../src/scenes/timeline';
 import {
   buildOrnaments,
@@ -345,6 +349,18 @@ describe('timelines', () => {
     expect(ornamentReveal(0.35, 0.25)).toBeGreaterThan(ornamentReveal(0.35, 0.8));
   });
 
+  it('step 2 starts the foliage once the trunk is 2/3 grown, without waiting for it', () => {
+    // Find when the sweep reaches the lowest tier: the trunk is then 2/3 of its bare height.
+    let g = 0;
+    while (sweepHeight(g) < TRUNK_SHOWING) g += 0.0005;
+    expect(trunkHeight(g) / TRUNK_SHOWING).toBeCloseTo(TRUNK_LEAD, 2);
+    expect(trunkReveal(g, TRUNK_SHOWING * 0.95)).toBe(0);
+    // Trunk and foliage both finish by the end; the sweep never runs behind the trunk.
+    expect(trunkReveal(1, TRUNK_SHOWING)).toBe(1);
+    for (let x = 0; x <= 1; x += 0.01) expect(sweepHeight(x)).toBeGreaterThanOrEqual(trunkHeight(x) - 1e-9);
+    expect(sweepHeight(1)).toBeCloseTo(trunkHeight(1), 9);
+  });
+
   it('state machine runs the timelines forward and fades them out after a reset', () => {
     const sm = new StateMachine();
     sm.tryAdvance(1, 0);
@@ -568,7 +584,7 @@ describe('Orion (step 7)', () => {
 });
 
 describe('shooting stars', () => {
-  it('first comes about 2 s after step 7, then every 5-10 s, one at a time', () => {
+  it('first comes about 2 s after step 7, then every 4-7 s, one at a time', () => {
     const list = meteorSchedule(600);
     expect(list[0].start).toBeGreaterThan(METEOR_FIRST - 0.3);
     expect(list[0].start).toBeLessThan(METEOR_FIRST + 0.3);

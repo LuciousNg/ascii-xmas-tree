@@ -4,7 +4,7 @@
 
 import { Camera, CellGrid, hash01, KIND_TREE, valueNoise } from './cellGrid';
 import { mulberry32, Rng } from './random';
-import { foliageReveal, smoothstep, themeSpreadWeight } from './timeline';
+import { foliageReveal, smoothstep, themeSpreadWeight, TRUNK_SHOWING, trunkReveal } from './timeline';
 
 export const TREE_SEED = 1225;
 export const TREE_HEIGHT = 240;
@@ -29,8 +29,6 @@ const MAX_RADIUS = TREE_MAX_RADIUS;
 export const TIER_RADIUS_JITTER = 0.08;
 /** A branch tip hangs this fraction of the branch length below where it starts. */
 const DROOP = 0.26;
-/** Height of trunk showing under the lowest tier, as a fraction of the tree height. */
-const TRUNK_SHOWING = 0.215;
 const TRUNK_RADIUS = 0.04 * TREE_HEIGHT;
 const TIER_SPAN = 1.22;
 
@@ -236,7 +234,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
     const nA = Math.max(4, Math.ceil(((Math.PI * TRUNK_RADIUS * cam.unitPx) / cw) * 2));
     for (let i = 0; i < nY; i++) {
       const y = TREE_BASE_Y + ((i + 0.5) / nY) * (top - TREE_BASE_Y);
-      const trunkAlpha = st.presence * (sweepT ? foliageReveal(g, (y - TREE_BASE_Y) / TREE_HEIGHT) : 1);
+      const trunkAlpha = st.presence * (sweepT ? trunkReveal(g, (y - TREE_BASE_Y) / TREE_HEIGHT) : 1);
       if (trunkAlpha <= 0.01) continue;
       for (let j = 0; j <= nA; j++) {
         const phi = (j / nA) * Math.PI;

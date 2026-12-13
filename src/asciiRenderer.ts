@@ -646,12 +646,24 @@ export class AsciiRenderer {
     const color = a.colorId(SKY_STAR_COLOR);
     // Step 7: Orion's stars light up a little, Betelgeuse faintly orange, Rigel faintly blue.
     const glow = Math.round(progress.sky * constellationGlow(progress.skyTime) * 5) / 5;
+    // From step 7 the whole sky twinkles more: a slow, deeper swell on every star, and now and
+    // then a star peaks into a brief glint, one size bigger with a soft halo.
+    const sparkle = progress.sky;
     for (let i = 0; i < this.stars.length; i++) {
       const s = this.stars[i];
       let light = starLight(s, this.elapsed);
       let c = color;
       let glyph = starGlyph(s);
       let halo = 0;
+      if (sparkle > 0.01) {
+        const w = 0.5 + 0.5 * Math.sin(this.elapsed * s.twinkleSpeed * 0.9 + s.phase * 1.7);
+        light += (s.brightness * (0.3 + 0.85 * w * w) - light) * sparkle;
+        if (w > 0.93 && sparkle > 0.5) {
+          glyph = glyph === '.' ? '+' : '*';
+          halo = 1;
+          light = Math.min(1, light + 0.15);
+        }
+      }
       const k = i - this.orionStart;
       if (k >= 0 && glow > 0) {
         light = Math.min(1, light * (1 - 0.4 * glow) + glow * (0.45 + 0.15 * s.brightness));
@@ -1119,14 +1131,19 @@ export class AsciiRenderer {
       const k = Math.min(n, Math.round(((b + 0.5) / bulbs) * n));
       const p = this.lightPoints[k];
       if (!cam.project(p.x, p.y, p.z, true)) continue;
-      // Soft, steady bulbs; now and then one of them twinkles.
-      const twinkle = Math.sin(this.elapsed * 1.3 + b * 2.71) > 0.95;
+      // Soft, steady bulbs; now and then one of them twinkles. From step 7 (sky) every bulb
+      // also swells and dims out of phase with its neighbors, and twinkles far more often.
+      const sp = progress.sky;
+      const twinkle = Math.sin(this.elapsed * 1.3 + b * 2.71) > 0.95 - 0.3 * sp;
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.2 + b * 2.39);
+      const bulbAlpha = 1 - 0.45 * sp * (1 - pulse);
+      const bulbGlow = sp > 0.5 && pulse > 0.75 ? 2 : 1;
       const color = colors[b % colors.length];
       const c0 = Math.floor(cam.sx / grid.cw);
       const r0 = Math.floor(cam.sy / grid.ch);
       // Two cells wide: about as wide as a row is tall, so the bulb reads as a round light.
-      grid.plot(c0, r0, cam.depth - 5, bulb, color, 1, 1, KIND_OTHER);
-      grid.plot(c0 + 1, r0, cam.depth - 5, bulb, color, 1, 1, KIND_OTHER);
+      grid.plot(c0, r0, cam.depth - 5, bulb, color, bulbAlpha, bulbGlow, KIND_OTHER);
+      grid.plot(c0 + 1, r0, cam.depth - 5, bulb, color, bulbAlpha, bulbGlow, KIND_OTHER);
       // A twinkle: a small warm-white '*' over the bulb.
       if (twinkle) this.overlay(c0, r0, cam.depth - 6, sparkle, sparkleColor, 1, 1, true);
     }
