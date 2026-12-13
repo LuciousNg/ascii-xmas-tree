@@ -15,11 +15,11 @@ export interface ColorThemeMeta {
 }
 
 export const COLOR_THEMES: readonly ColorThemeMeta[] = [
-  { id: 0, name: 'Xanh lá', inner: '#0B3D2E', outer: '#7CE0A3' },
-  { id: 1, name: 'Xanh băng', inner: '#0B2B40', outer: '#8ED8F8' },
-  { id: 2, name: 'Hồng phấn', inner: '#40112C', outer: '#F7A6D2' },
-  { id: 3, name: 'Vàng kim', inner: '#3D2A08', outer: '#F5D27C' },
-  { id: 4, name: 'Tím', inner: '#25103F', outer: '#C6A6F7' },
+  { id: 0, name: 'Green', inner: '#0B3D2E', outer: '#7CE0A3' },
+  { id: 1, name: 'Ice blue', inner: '#0B2B40', outer: '#8ED8F8' },
+  { id: 2, name: 'Pastel pink', inner: '#40112C', outer: '#F7A6D2' },
+  { id: 3, name: 'Gold', inner: '#3D2A08', outer: '#F5D27C' },
+  { id: 4, name: 'Purple', inner: '#25103F', outer: '#C6A6F7' },
 ] as const;
 
 export interface StateMeta {
@@ -29,14 +29,14 @@ export interface StateMeta {
 }
 
 export const STATES_META: readonly StateMeta[] = [
-  { id: 0, name: 'Đêm tĩnh lặng' },
-  { id: 1, name: 'Mầm cây' },
-  { id: 2, name: 'Cây thông' },
-  { id: 3, name: 'Ngôi sao' },
-  { id: 4, name: 'Dây đèn' },
-  { id: 5, name: 'Hộp quà' },
-  { id: 6, name: 'Cực quang' },
-  { id: 7, name: 'Bất ngờ' },
+  { id: 0, name: 'Quiet night' },
+  { id: 1, name: 'Sprout' },
+  { id: 2, name: 'Pine tree' },
+  { id: 3, name: 'Star' },
+  { id: 4, name: 'String lights' },
+  { id: 5, name: 'Gifts' },
+  { id: 6, name: 'Aurora' },
+  { id: 7, name: 'Surprise' },
 ] as const;
 
 export interface SceneProgress {

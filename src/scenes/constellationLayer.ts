@@ -42,7 +42,7 @@ function figure(
 
 /** Orion: the shoulders, the head, the belt, the feet, and two stars of the sword. */
 export const ORION = figure(
-  'Thợ Săn (Orion)',
+  'Orion',
   [
     ['Betelgeuse', -3.7, -7.4, 1, ORANGE],
     ['Bellatrix', 3.7, -6.3, 0.7],
@@ -71,7 +71,7 @@ export const ORION = figure(
 export const CONSTELLATIONS: readonly Constellation[] = [
   ORION,
   figure(
-    'Gấu Lớn (Bắc Đẩu)',
+    'Ursa Major (Big Dipper)',
     [
       ['Dubhe', 11.5, -6.75, 0.85, ORANGE],
       ['Merak', 11.8, -1.4, 0.7],
@@ -92,7 +92,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Tiên Hậu (Cassiopeia)',
+    'Cassiopeia',
     [
       ['Caph', 6.6, 0.9, 0.7],
       ['Schedar', 2.7, 3.5, 0.8, ORANGE],
@@ -108,7 +108,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Thiên Nga (Cygnus)',
+    'Cygnus',
     [
       ['Deneb', -5.7, -7.3, 1],
       ['Sadr', -2.0, -2.3, 0.7],
@@ -126,7 +126,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Sư Tử (Leo)',
+    'Leo',
     [
       ['Regulus', 9.4, 7.0, 1, BLUE_WHITE],
       ['Eta Leo', 9.7, 2.2, 0.45],
@@ -152,7 +152,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Bọ Cạp (Scorpius)',
+    'Scorpius',
     [
       ['Acrab', 9.9, -12.2, 0.55],
       ['Dschubba', 11.0, -9.4, 0.6],
@@ -186,7 +186,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Song Tử (Gemini)',
+    'Gemini',
     [
       ['Castor', -7.9, -7.9, 0.85],
       ['Pollux', -10.3, -4.0, 0.95, ORANGE],
@@ -211,7 +211,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Kim Ngưu (Taurus)',
+    'Taurus',
     [
       ['Aldebaran', 0.95, 1.5, 1, ORANGE],
       ['Elnath', -11.0, -10.6, 0.7],
@@ -237,7 +237,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Phi Mã (Pegasus)',
+    'Pegasus',
     [
       ['Markab', -1.1, 2.8, 0.75],
       ['Scheat', -0.95, -10.1, 0.75, ORANGE],
@@ -260,7 +260,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Nam Thập Tự (Crux)',
+    'Crux',
     [
       ['Acrux', 0.18, 3.1, 1, BLUE_WHITE],
       ['Mimosa', -2.45, -0.3, 0.9, BLUE_WHITE],
@@ -274,7 +274,7 @@ export const CONSTELLATIONS: readonly Constellation[] = [
     ]
   ),
   figure(
-    'Thiên Cầm (Lyra)',
+    'Lyra',
     [
       ['Vega', 2.3, -2.8, 1, BLUE_WHITE],
       ['Epsilon Lyr', 0.7, -3.6, 0.3],

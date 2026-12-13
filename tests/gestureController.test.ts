@@ -200,11 +200,11 @@ describe('steps 5 and 6', () => {
 
   it('debug lists hands, openness, distance and failing conditions while waiting for step 5', () => {
     const h = new Harness(4).run(still(openHand({ x: 0.3 }), fist({ x: 0.7, mirror: true })), 100);
-    expect(h.last.metrics['Số tay']).toBe('2');
-    expect(h.last.metrics['Tay 1: xòe']).toBe('có');
-    expect(h.last.metrics['Tay 2: xòe']).toBe('không');
-    expect(h.last.metrics['Khoảng cách tâm hai bàn tay (lần cỡ tay)']).toBeDefined();
-    expect(h.last.metrics['Không đạt']).toContain('Tay 2 chưa xòe');
+    expect(h.last.metrics['Hands']).toBe('2');
+    expect(h.last.metrics['Hand 1: open']).toBe('yes');
+    expect(h.last.metrics['Hand 2: open']).toBe('no');
+    expect(h.last.metrics['Distance between hand centers (hand sizes)']).toBeDefined();
+    expect(h.last.metrics['Failing']).toContain('Hand 2 not open');
   });
 
   it('horns does not count as step 5', () => {
@@ -234,8 +234,8 @@ describe('steps 5 and 6', () => {
 
   it('debug lists failing conditions while waiting for step 6', () => {
     const h = new Harness(5).run(still(victory()), 100);
-    expect(h.last.metrics['Tay 1: ngón']).toBe('cái co, trỏ duỗi, giữa duỗi, áp út co, út co');
-    expect(h.last.metrics['Không đạt']).toContain('ngón út chưa duỗi');
+    expect(h.last.metrics['Hand 1: fingers']).toBe('thumb folded, index out, middle out, ring folded, pinky folded');
+    expect(h.last.metrics['Failing']).toContain('pinky not extended');
   });
 });
 
@@ -333,7 +333,7 @@ describe('step 7: heart', () => {
     const h = new Harness(6);
     h.run(still(...heart), 200);
     h.run(still(victory()), 300);
-    expect(h.last.pending).toBe('Trái tim');
+    expect(h.last.pending).toBe('Heart');
     expect(h.themeChanges).toBe(0);
   });
 });

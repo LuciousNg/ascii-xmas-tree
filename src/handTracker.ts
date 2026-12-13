@@ -79,11 +79,11 @@ export class HandTracker {
     if (this.running) return;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      this.emitStatus('error', 'Trình duyệt không hỗ trợ Webcam (getUserMedia).', 0);
+      this.emitStatus('error', 'This browser has no webcam support (getUserMedia).', 0);
       return;
     }
 
-    this.emitStatus('loading', 'Đang tải model & mở camera...', 0);
+    this.emitStatus('loading', 'Loading the model and starting the camera...', 0);
 
     try {
       await this.ensureLandmarker();
@@ -108,7 +108,7 @@ export class HandTracker {
       this.running = true;
       this.lastVideoTime = -1;
       this.lastHandCount = 0;
-      this.emitStatus('running', 'Đang chạy', 0);
+      this.emitStatus('running', 'Running', 0);
 
       this.loop();
     } catch (err) {
@@ -129,7 +129,7 @@ export class HandTracker {
     this.lastHandCount = -1;
     this.ctx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
     this.onLandmarks([]);
-    this.emitStatus('idle', 'Đã tắt', 0);
+    this.emitStatus('idle', 'Off', 0);
   }
 
   public destroy(): void {
@@ -182,7 +182,7 @@ export class HandTracker {
 
       if (hands.length !== this.lastHandCount) {
         this.lastHandCount = hands.length;
-        this.emitStatus('running', 'Đang chạy', hands.length);
+        this.emitStatus('running', 'Running', hands.length);
       }
     }
 
@@ -254,18 +254,18 @@ export class HandTracker {
   private formatError(err: unknown): string {
     if (err instanceof DOMException) {
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        return 'Bị từ chối quyền Camera';
+        return 'Camera permission denied';
       }
       if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-        return 'Không tìm thấy thiết bị Camera';
+        return 'No camera found';
       }
       if (err.name === 'NotReadableError') {
-        return 'Camera đang được ứng dụng khác sử dụng';
+        return 'The camera is in use by another app';
       }
     }
     if (err instanceof Error) {
-      return `Lỗi: ${err.message}`;
+      return `Error: ${err.message}`;
     }
-    return 'Không thể khởi động Camera hoặc model AI';
+    return 'Could not start the camera or the AI model';
   }
 }

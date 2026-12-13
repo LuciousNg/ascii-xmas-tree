@@ -14,7 +14,7 @@ function allStrings(value: unknown, out: string[] = []): string[] {
 
 describe('step 7 in the UI', () => {
   it('step 7 only gives a vague purpose', () => {
-    expect(STEP_GUIDE[7].purpose.toLowerCase()).toContain('một bất ngờ trên bầu trời');
+    expect(STEP_GUIDE[7].purpose.toLowerCase()).toContain('a surprise in the sky');
   });
 });
 
@@ -63,8 +63,8 @@ describe('panel view', () => {
   });
 
   it('names the finished step', () => {
-    expect(buildPanelView(0, 0).done).toBe('Chưa có bước nào');
-    expect(buildPanelView(5, 0).done).toBe('Bước 5: Hộp quà');
+    expect(buildPanelView(0, 0).done).toBe('No step yet');
+    expect(buildPanelView(5, 0).done).toBe('Step 5: Gifts');
   });
 
   it('mentions the extras only once they are unlocked', () => {

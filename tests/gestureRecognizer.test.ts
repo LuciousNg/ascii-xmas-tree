@@ -258,10 +258,10 @@ describe('step 5: two open hands, not overlapping, any height', () => {
 
 describe('describeHands', () => {
   it('produces plain-text labels', () => {
-    expect(describeHands([])).toBe('Không thấy tay');
-    expect(describeHands([victory()])).toContain('chữ V');
-    expect(describeHands([horns()])).toContain('hình sừng');
-    expect(describeHands(heartPair())).toContain('trái tim');
+    expect(describeHands([])).toBe('No hands seen');
+    expect(describeHands([victory()])).toContain('V sign');
+    expect(describeHands([horns()])).toContain('horns');
+    expect(describeHands(heartPair())).toContain('heart');
   });
 });
 

@@ -16,20 +16,20 @@ export interface GuideEntry {
 export type StepWithGesture = Exclude<StateId, 0>;
 
 export const STEP_GUIDE: Record<StepWithGesture, GuideEntry> = {
-  1: { name: 'Xòe 1 bàn tay', how: 'Một bàn tay xòe hết ngón, giữ yên nửa giây', purpose: 'Giọt nước rơi, mầm cây nhú lên' },
-  2: { name: 'Xòe tay, xoay ngón trỏ', how: 'Một tay xòe, tay kia xoay ngón trỏ đủ một vòng', purpose: 'Mầm lớn thành cây thông' },
-  3: { name: 'Chụm ngón cái và trỏ', how: 'Chạm đầu ngón cái vào đầu ngón trỏ, giữ nửa giây', purpose: 'Ngôi sao trên đỉnh cây' },
-  4: { name: 'Xoay ngón trỏ', how: 'Giơ một ngón trỏ, vẽ đủ một vòng trong 1,5 giây', purpose: 'Dây đèn quấn quanh cây' },
-  5: { name: 'Xòe cả 2 bàn tay', how: 'Xòe hai tay tách rời nhau, giữ nửa giây', purpose: 'Hộp quà quanh gốc cây' },
-  6: { name: 'Hình sừng', how: 'Giơ ngón trỏ và út, co ngón giữa và áp út', purpose: 'Cực quang trên bầu trời' },
-  7: { name: 'Trái tim hai tay', how: 'Hai ngón trỏ chạm ở trên, hai ngón cái chạm ở dưới', purpose: 'Một bất ngờ trên bầu trời' },
+  1: { name: 'Open one hand', how: 'One hand, all fingers spread, hold still for half a second', purpose: 'A water drop falls, a sprout comes up' },
+  2: { name: 'Open hand + circle', how: 'One hand open, the other draws a circle with its index', purpose: 'The sprout grows into a pine tree' },
+  3: { name: 'Pinch', how: 'Touch your thumb tip to your index tip, hold for half a second', purpose: 'A star on top of the tree' },
+  4: { name: 'Index circle', how: 'Raise one index finger, draw a full circle within 1.5 seconds', purpose: 'String lights wrap the tree' },
+  5: { name: 'Open both hands', how: 'Both hands open and apart, hold for half a second', purpose: 'Gifts around the foot of the tree' },
+  6: { name: 'Horns', how: 'Raise index and pinky, fold middle and ring fingers', purpose: 'An aurora in the sky' },
+  7: { name: 'Two-hand heart', how: 'Index tips touch at the top, thumb tips touch at the bottom', purpose: 'A surprise in the sky' },
 };
 
 /** Available from step 6, in any order. */
 export const EXTRA_GUIDE: readonly GuideEntry[] = [
-  { name: 'Chữ V', how: 'Giơ ngón trỏ và giữa, mỗi lần giơ đổi một màu', purpose: 'Đổi màu cây' },
-  { name: 'Rắc tuyết', how: 'Giơ tay cao, úp bàn tay hoặc chúc ngón xuống, di sang trái phải', purpose: 'Tuyết rơi theo tay' },
-  { name: 'Lắc cổ tay', how: 'Khum tay, ngón hướng lên, lắc cổ tay qua lại', purpose: 'Cây quay nhanh hơn' },
+  { name: 'V sign', how: 'Index and middle up; each raise, a new color', purpose: 'Changes the tree color' },
+  { name: 'Sprinkle snow', how: 'Hand up, palm or fingers down, move side to side', purpose: 'Snow falls under your hand' },
+  { name: 'Wrist shake', how: 'Cupped hand, fingers up, shake the wrist', purpose: 'The tree spins faster' },
 ];
 
-export const EXTRAS_UNLOCK_NOTE = 'Mở sau bước 6, làm theo thứ tự bất kỳ';
+export const EXTRAS_UNLOCK_NOTE = 'Unlocked after step 6, in any order';

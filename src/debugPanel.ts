@@ -32,14 +32,14 @@ export class DebugPanel {
 
     const title = document.createElement('div');
     title.className = 'debug-title';
-    title.textContent = 'Debug | D: ẩn | 0-7: nhảy bước | R: chơi lại | L: ghi 3 giây';
+    title.textContent = 'Debug | D: hide | 0-7: jump to step | R: replay | L: record 3 s';
 
     this.infoEl = document.createElement('pre');
     this.infoEl.className = 'debug-info';
 
     const details = document.createElement('details');
     const summary = document.createElement('summary');
-    summary.textContent = 'Ngưỡng cử chỉ (sửa trực tiếp)';
+    summary.textContent = 'Gesture thresholds (live edit)';
     const configEl = document.createElement('div');
     configEl.className = 'debug-config';
     details.append(summary, configEl);
@@ -80,14 +80,14 @@ export class DebugPanel {
     this.lastRender = nowMs;
 
     const lines = [
-      `FPS: ${info.fps.toFixed(0)} (${info.frameMs.toFixed(1)} ms/khung, vẽ ${info.renderMs.toFixed(1)} ms)`,
-      `Ô chữ cây: ${info.treeParticles}/${info.treeParticlesMax} (sàn ${info.treeParticlesFloor})`,
-      `Bước hiện tại: ${info.state}`,
-      `Còn khóa: ${Math.ceil(info.lockMs)} ms`,
-      `Số tay: ${info.handCount}`,
-      `Cử chỉ thô: ${info.raw}`,
-      `Đang chờ: ${info.pending}`,
-      `Tiến độ: ${Math.round(info.progress * 100)}%`,
+      `FPS: ${info.fps.toFixed(0)} (${info.frameMs.toFixed(1)} ms/frame, render ${info.renderMs.toFixed(1)} ms)`,
+      `Tree cells: ${info.treeParticles}/${info.treeParticlesMax} (floor ${info.treeParticlesFloor})`,
+      `Current step: ${info.state}`,
+      `Locked for: ${Math.ceil(info.lockMs)} ms`,
+      `Hands: ${info.handCount}`,
+      `Raw gesture: ${info.raw}`,
+      `Waiting for: ${info.pending}`,
+      `Progress: ${Math.round(info.progress * 100)}%`,
       ...Object.entries(info.metrics).map(([k, v]) => `${k}: ${v}`),
     ];
     this.infoEl.textContent = lines.join('\n');

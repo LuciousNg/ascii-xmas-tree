@@ -1,29 +1,29 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#06080d" />
-    <meta name="description" content="Dựng cây thông Noel bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam, chạy hoàn toàn trên trình duyệt." />
-    <title>Cây thông Noel ký tự</title>
+    <meta name="description" content="Build a Christmas tree out of glowing characters, controlled by hand gestures through your webcam, running entirely in the browser." />
+    <title>ASCII Christmas Tree</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body class="is-intro">
-    <canvas id="scene" role="img" aria-label="Cây thông Noel vẽ bằng ký tự phát sáng"></canvas>
+    <canvas id="scene" role="img" aria-label="A Christmas tree drawn with glowing characters"></canvas>
 
-    <aside id="side-tab" class="side-tab is-open" aria-label="Bảng chức năng">
+    <aside id="side-tab" class="side-tab is-open" aria-label="Control panel">
       <div class="side-tab-panel">
         <section class="tab-section">
           <div class="tab-row">
-            <span class="label">Vừa xong</span>
+            <span class="label">Just done</span>
             <span class="label num" id="tab-step-count">0/7</span>
           </div>
           <div class="tab-done" id="tab-done" aria-live="polite"></div>
-          <div class="slot" id="step-slot" role="progressbar" aria-label="Tiến độ dựng cây" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0"><div class="slot-fill" id="step-fill"></div></div>
+          <div class="slot" id="step-slot" role="progressbar" aria-label="Tree progress" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0"><div class="slot-fill" id="step-fill"></div></div>
         </section>
 
         <section class="tab-section">
-          <div class="label">Tiếp theo</div>
+          <div class="label">Next</div>
           <div class="tab-next-name" id="tab-next-name"></div>
           <p class="tab-next-how" id="tab-next-how" data-wrap></p>
           <p class="tab-note" id="tab-note"></p>
@@ -32,36 +32,36 @@
 
         <section class="tab-section tab-actions">
           <button type="button" class="btn" id="btn-sound" aria-pressed="false">
-            <span class="icon-slot" data-icon="sound-off" aria-hidden="true"></span><span>Âm thanh</span>
+            <span class="icon-slot" data-icon="sound-off" aria-hidden="true"></span><span>Sound</span>
           </button>
           <button type="button" class="btn" id="btn-list" aria-haspopup="dialog">
-            <span class="icon-slot" data-icon="list" aria-hidden="true"></span><span>Danh sách</span>
+            <span class="icon-slot" data-icon="list" aria-hidden="true"></span><span>Gestures</span>
           </button>
           <button type="button" class="btn" id="btn-theme">
-            <span class="icon-slot" data-icon="theme" aria-hidden="true"></span><span>Màu cây</span>
+            <span class="icon-slot" data-icon="theme" aria-hidden="true"></span><span>Tree color</span>
           </button>
-          <button type="button" class="btn" id="btn-camera">
-            <span class="icon-slot" data-icon="camera" aria-hidden="true"></span><span id="btn-camera-text">Bật camera</span>
+          <button type="button" class="btn" id="btn-camera" title="Start camera">
+            <span class="icon-slot" data-icon="camera" aria-hidden="true"></span><span id="btn-camera-text">Camera</span>
           </button>
         </section>
 
         <section class="tab-section">
           <dl class="tab-status" id="tab-status" data-state="idle">
-            <div class="status-row"><dt>Camera</dt><dd id="status-camera">Chưa bật</dd></div>
-            <div class="status-row"><dt>Số tay</dt><dd id="status-hands" class="num">0</dd></div>
-            <div class="status-row"><dt>Nhận diện</dt><dd id="status-gesture" data-wrap>Chưa có</dd></div>
-            <div class="status-row" id="status-record-row" hidden><dt>Ghi</dt><dd id="status-record"></dd></div>
+            <div class="status-row"><dt>Camera</dt><dd id="status-camera">Off</dd></div>
+            <div class="status-row"><dt>Hands</dt><dd id="status-hands" class="num">0</dd></div>
+            <div class="status-row"><dt>Detected</dt><dd id="status-gesture" data-wrap>Nothing yet</dd></div>
+            <div class="status-row" id="status-record-row" hidden><dt>Record</dt><dd id="status-record"></dd></div>
           </dl>
         </section>
       </div>
 
-      <button type="button" class="tab-handle" id="tab-toggle" aria-expanded="true" aria-controls="side-tab" aria-label="Thu gọn bảng" title="Thu gọn bảng">
+      <button type="button" class="tab-handle" id="tab-toggle" aria-expanded="true" aria-controls="side-tab" aria-label="Collapse panel" title="Collapse panel">
         <span class="icon-slot" data-icon="chevron" aria-hidden="true"></span>
       </button>
     </aside>
 
-    <button type="button" class="btn replay-btn" id="btn-replay" title="Quay về màn hình đầu">
-      <span class="icon-slot" data-icon="replay" aria-hidden="true"></span><span class="replay-text">Chơi lại</span>
+    <button type="button" class="btn replay-btn" id="btn-replay" title="Back to the start">
+      <span class="icon-slot" data-icon="replay" aria-hidden="true"></span><span class="replay-text">Replay</span>
     </button>
 
     <div id="camera-widget" class="camera-widget is-hidden">
@@ -71,29 +71,29 @@
     </div>
 
     <footer class="credit">
-      Làm bởi <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">Lucious</a>
+      Made by <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">Lucious</a>
     </footer>
 
     <div id="gesture-list" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="gesture-list-title">
       <div class="modal-card">
         <header class="modal-header">
           <div class="modal-titles">
-            <h2 id="gesture-list-title">Danh sách cử chỉ</h2>
+            <h2 id="gesture-list-title">Gesture list</h2>
             <p class="modal-sub" id="gesture-list-sub"></p>
           </div>
-          <button type="button" class="btn btn-icon" id="gesture-list-close" aria-label="Đóng danh sách" title="Đóng">
+          <button type="button" class="btn btn-icon" id="gesture-list-close" aria-label="Close the list" title="Close">
             <span class="icon-slot" data-icon="close" aria-hidden="true"></span>
           </button>
         </header>
 
-        <div class="label modal-label">Làm lần lượt</div>
+        <div class="label modal-label">In order</div>
         <ol class="guide-grid" id="guide-steps"></ol>
 
-        <div class="label modal-label" data-wrap>Cử chỉ thêm<span class="label-note" id="guide-extras-note"></span></div>
+        <div class="label modal-label" data-wrap>Extra gestures<span class="label-note" id="guide-extras-note"></span></div>
         <ul class="guide-grid guide-grid-extras" id="guide-extras"></ul>
 
         <footer class="author" data-wrap>
-          <span class="author-name">Làm bởi <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">Lucious</a></span>
+          <span class="author-name">Made by <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">Lucious</a></span>
           <span class="author-links">
             <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href="https://www.facebook.com/ngw.phbinhh/" target="_blank" rel="noopener noreferrer">Facebook</a>
@@ -103,9 +103,9 @@
     </div>
 
     <div id="intro" class="intro">
-      <h1 data-wrap>Cây thông Noel ký tự</h1>
-      <p data-wrap>Dựng cây thông bằng cử chỉ tay, hình camera chỉ xử lý trên máy bạn</p>
-      <button type="button" class="btn btn-primary btn-start" id="btn-start">Bắt đầu</button>
+      <h1 data-wrap>ASCII Christmas Tree</h1>
+      <p data-wrap>Build the tree with hand gestures; the camera image never leaves your device</p>
+      <button type="button" class="btn btn-primary btn-start" id="btn-start">Start</button>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

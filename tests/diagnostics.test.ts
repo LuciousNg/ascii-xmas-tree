@@ -33,15 +33,15 @@ describe('diagnoseHorns', () => {
 
   it('names the failing finger', () => {
     const v = diagnoseHorns([victory()]).failures;
-    expect(v.some((f) => f.includes('ngón út chưa duỗi'))).toBe(true);
-    expect(v.some((f) => f.includes('ngón giữa chưa co'))).toBe(true);
+    expect(v.some((f) => f.includes('pinky not extended'))).toBe(true);
+    expect(v.some((f) => f.includes('middle not folded'))).toBe(true);
     const open = diagnoseHorns([openHand()]).failures;
-    expect(open.some((f) => f.includes('ngón áp út chưa co'))).toBe(true);
-    expect(diagnoseHorns([]).failures).toEqual(['Không thấy tay']);
+    expect(open.some((f) => f.includes('ring not folded'))).toBe(true);
+    expect(diagnoseHorns([]).failures).toEqual(['No hands seen']);
   });
 
   it('shows finger states', () => {
-    expect(diagnoseHorns([horns()]).info['Tay 1: ngón']).toBe('cái co, trỏ duỗi, giữa co, áp út co, út duỗi');
+    expect(diagnoseHorns([horns()]).info['Hand 1: fingers']).toBe('thumb folded, index out, middle folded, ring folded, pinky out');
   });
 });
 
@@ -62,9 +62,9 @@ describe('diagnoseTwoOpen', () => {
   });
 
   it('names the failing condition', () => {
-    expect(diagnoseTwoOpen([openHand()]).failures[0]).toContain('cần đúng 2 tay');
+    expect(diagnoseTwoOpen([openHand()]).failures[0]).toContain('needs exactly 2 hands');
     const overlap = diagnoseTwoOpen([openHand({ x: 0.5 }), openHand({ x: 0.51 })]).failures;
-    expect(overlap.some((f) => f.startsWith('hai tay chồng nhau'))).toBe(true);
+    expect(overlap.some((f) => f.startsWith('hands overlap'))).toBe(true);
   });
 });
 
@@ -81,15 +81,15 @@ describe('diagnosePinch', () => {
 
   it('shows the distance and finger states when it fails', () => {
     const d = diagnosePinch([openHand()]);
-    expect(d.failures[0]).toContain('cần < 0.35');
-    expect(d.info['Tay 1: ngón']).toBe('cái duỗi, trỏ duỗi, giữa duỗi, áp út duỗi, út duỗi');
+    expect(d.failures[0]).toContain('needs < 0.35');
+    expect(d.info['Hand 1: fingers']).toBe('thumb out, index out, middle out, ring out, pinky out');
   });
 });
 
 describe('outOfFrame', () => {
   it('is empty inside the frame and lists edges outside (mirrored screen sides)', () => {
     expect(outOfFrame(openHand())).toBe('');
-    expect(outOfFrame(openHand({ x: -0.05 }))).toContain('phải màn hình');
+    expect(outOfFrame(openHand({ x: -0.05 }))).toContain('screen right');
   });
 });
 

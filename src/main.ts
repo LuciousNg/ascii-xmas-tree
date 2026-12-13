@@ -133,7 +133,7 @@ function createGestureList(): GestureListRefs {
     open(state) {
       for (const { id, li } of stepItems) mark(li, guideCardState(id, state));
       for (const li of extraItems) mark(li, state >= LAST_SEQUENTIAL_STATE ? 'open' : 'locked');
-      sub.textContent = state >= FINAL_STATE ? `Đã xong cả ${FINAL_STATE} bước` : `Đã xong ${state}/${FINAL_STATE} bước`;
+      sub.textContent = state >= FINAL_STATE ? `All ${FINAL_STATE} steps done` : `${state}/${FINAL_STATE} steps done`;
       opener = document.activeElement as HTMLElement | null;
       modal.hidden = false;
       byId('gesture-list-close').focus();
@@ -165,7 +165,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     // A folded tab is off screen: keep its buttons out of the keyboard order.
     tab.querySelector<HTMLElement>('.side-tab-panel')!.inert = !open;
     toggle.setAttribute('aria-expanded', String(open));
-    toggle.title = open ? 'Thu gọn bảng' : 'Mở bảng';
+    toggle.title = open ? 'Collapse panel' : 'Open panel';
     toggle.setAttribute('aria-label', toggle.title);
   };
   toggle.addEventListener('click', () => setOpen(!tab.classList.contains('is-open')));
@@ -183,7 +183,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     stepCountEl.textContent = `${state}/${FINAL_STATE}`;
     stepFillEl.style.transform = `scaleX(${state / FINAL_STATE})`;
     stepSlotEl.setAttribute('aria-valuenow', String(state));
-    nextNameEl.textContent = view.next ? view.next.name : 'Đã xong tất cả các bước';
+    nextNameEl.textContent = view.next ? view.next.name : 'All steps done';
     nextHowEl.textContent = view.next?.how ?? '';
     noteEl.textContent = view.note;
     byId('hold-slot').hidden = !view.next;
@@ -210,7 +210,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     setSound(on) {
       soundBtn.classList.toggle('is-on', on);
       soundBtn.setAttribute('aria-pressed', String(on));
-      soundBtn.title = on ? 'Tắt âm thanh' : 'Bật âm thanh';
+      soundBtn.title = on ? 'Sound off' : 'Sound on';
       setIcon(soundIcon, on ? 'sound-on' : 'sound-off');
     },
   };
@@ -258,7 +258,7 @@ function bootstrap(): void {
     onRecord: () => {
       if (recorder.isRecording()) return;
       if (!handTracker.isRunning()) {
-        recordNote = 'Ghi: camera chưa chạy';
+        recordNote = 'Record: camera is off';
         updateLiveStatusLine();
         return;
       }
@@ -266,7 +266,7 @@ function bootstrap(): void {
         width: videoEl.videoWidth,
         height: videoEl.videoHeight,
       });
-      recordNote = 'Đang ghi 3 giây';
+      recordNote = 'Recording 3 seconds';
       updateLiveStatusLine();
     },
   });
@@ -291,7 +291,7 @@ function bootstrap(): void {
     else delete hookWindow.__xmasTest;
   }
 
-  let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Chưa bật', handCount: 0 };
+  let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Off', handCount: 0 };
   let latestOutput: ControllerOutput | null = null;
 
   const statusCamera = byId('status-camera');
@@ -306,9 +306,9 @@ function bootstrap(): void {
     liveStatusEl.dataset.state = latestStatus.state;
     liveStatusEl.classList.toggle('is-error', latestStatus.state === 'error');
     liveStatusEl.classList.toggle('has-hands', hands > 0);
-    statusCamera.textContent = running ? 'Đang chạy' : latestStatus.state === 'idle' ? 'Đã tắt' : latestStatus.message;
+    statusCamera.textContent = running ? 'Running' : latestStatus.state === 'idle' ? 'Off' : latestStatus.message;
     statusHands.textContent = String(hands);
-    statusGesture.textContent = running ? (latestOutput?.raw ?? 'Không thấy tay') : 'Chưa có';
+    statusGesture.textContent = running ? (latestOutput?.raw ?? 'No hands seen') : 'Nothing yet';
     statusCamera.title = statusCamera.textContent;
     statusGesture.title = statusGesture.textContent;
     statusRecordRow.hidden = !recordNote;
@@ -356,7 +356,7 @@ function bootstrap(): void {
       const rec = recorder.push(hands, now);
       if (rec) {
         downloadRecording(rec);
-        recordNote = `Đã ghi ${rec.frames.length} khung`;
+        recordNote = `Recorded ${rec.frames.length} frames`;
       }
       const out = gestureController.update(hands, now, {
         state: stateMachine.getState(),
@@ -374,7 +374,8 @@ function bootstrap(): void {
       cameraWidget.classList.toggle('is-hidden', !isRunning);
       cameraBtn.disabled = isLoading;
       cameraBtn.classList.toggle('is-on', isRunning);
-      cameraBtnText.textContent = isLoading ? 'Đang mở' : isRunning ? 'Tắt camera' : 'Bật camera';
+      cameraBtnText.textContent = isLoading ? 'Starting' : 'Camera';
+      cameraBtn.title = isRunning ? 'Stop camera' : 'Start camera';
 
       if (!isRunning) {
         gestureController.reset();
@@ -435,7 +436,7 @@ function bootstrap(): void {
     const sceneStats = renderer.getStats();
     debugPanel.update(
       {
-        raw: latestOutput?.raw ?? 'Không thấy tay',
+        raw: latestOutput?.raw ?? 'No hands seen',
         handCount: latestStatus.handCount,
         state: stateMachine.getState(),
         lockMs: stateMachine.lockRemainingMs(performance.now()),

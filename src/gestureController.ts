@@ -37,10 +37,10 @@ export type ExtraGesture = 'heart' | 'victory' | 'sprinkle' | 'spin';
 export const EXTRA_PRIORITY: readonly ExtraGesture[] = ['heart', 'victory', 'sprinkle', 'spin'];
 
 const EXTRA_NAMES: Record<ExtraGesture, string> = {
-  heart: 'Trái tim',
-  victory: 'Chữ V',
-  sprinkle: 'Rắc tuyết',
-  spin: 'Xoay cây',
+  heart: 'Heart',
+  victory: 'V sign',
+  sprinkle: 'Sprinkle snow',
+  spin: 'Spin the tree',
 };
 
 export type GestureEvent = { kind: 'step'; to: StateId } | { kind: 'victory' };
@@ -106,7 +106,7 @@ const f2 = (v: number) => v.toFixed(2);
 
 function showDiagnosis(out: ControllerOutput, d: Diagnosis): void {
   Object.assign(out.metrics, d.info);
-  out.metrics['Không đạt'] = d.failures.length === 0 ? 'không có' : d.failures.map((f) => `\n  - ${f}`).join('');
+  out.metrics['Failing'] = d.failures.length === 0 ? 'none' : d.failures.map((f) => `\n  - ${f}`).join('');
 }
 
 function nearestTo(hands: readonly Hand[], indices: number[], ref: Point2D | null, landmark: number): number {
@@ -174,7 +174,7 @@ export class GestureController {
 
     if (ctx.locked) {
       this.resetTrackers();
-      out.pending = 'Đang khóa giữa hai bước';
+      out.pending = 'Locked between steps';
       return out;
     }
 
@@ -209,7 +209,7 @@ export class GestureController {
   private updateStep(hands: readonly Hand[], t: number, to: StateId, out: ControllerOutput): void {
     const cfg = this.cfg;
     out.pending = STEP_GUIDE[to as StepWithGesture].name;
-    out.metrics['Số tay'] = String(hands.length);
+    out.metrics['Hands'] = String(hands.length);
 
     switch (to) {
       case 1: {
@@ -254,7 +254,7 @@ export class GestureController {
     this.stepHold.update(t, matched, this.cfg.missGraceMs);
     const elapsed = this.stepHold.elapsed(t);
     out.progress = Math.min(1, elapsed / this.cfg.holdMs);
-    out.metrics['Giữ (ms)'] = String(Math.round(elapsed));
+    out.metrics['Hold (ms)'] = String(Math.round(elapsed));
     if (matched && elapsed >= this.cfg.holdMs) {
       out.events.push({ kind: 'step', to });
       this.stepHold.reset();
@@ -272,8 +272,8 @@ export class GestureController {
       this.circle.reset();
     }
     out.progress = Math.min(1, this.circle.turns / this.cfg.circleTurns);
-    out.metrics['Vòng'] = f2(this.circle.turns);
-    out.metrics['Bán kính (lần cỡ tay)'] = f2(this.circle.radius);
+    out.metrics['Turns'] = f2(this.circle.turns);
+    out.metrics['Radius (hand sizes)'] = f2(this.circle.radius);
   }
 
   // ---------- From step 6 (any order, one at a time) ----------
@@ -291,8 +291,8 @@ export class GestureController {
     const victoryIdx = feats.findIndex((f, i) => isVictory(hands[i], f, cfg));
     const sprinkleIdx = feats.findIndex((f) => isSprinklePose(f, cfg));
     if (feats.length > 0) {
-      out.metrics['Rắc tuyết'] =
-        sprinkleIdx >= 0 ? 'đạt' : feats.map((f, i) => `tay ${i + 1}: ${sprinkleFailures(f, cfg).join(', ')}`).join(' | ');
+      out.metrics['Sprinkle'] =
+        sprinkleIdx >= 0 ? 'pass' : feats.map((f, i) => `hand ${i + 1}: ${sprinkleFailures(f, cfg).join(', ')}`).join(' | ');
     }
     const spinCandidates = feats.map((f, i) => (isSpinPose(f, cfg) ? i : -1)).filter((i) => i >= 0);
     const spinIdx = nearestTo(hands, spinCandidates, this.spinRef, 12);
@@ -314,9 +314,9 @@ export class GestureController {
       this.heart.update(t, top === 'heart' && heartRaw, handsLost ? cfg.heartLossGraceMs : cfg.missGraceMs);
       if (hands.length === 2) {
         const m = heartMetrics(hands[0], hands[1]);
-        out.metrics['Trái tim: khe ngón trỏ / ngón cái'] = `${f2(m.indexGap)} / ${f2(m.thumbGap)}`;
+        out.metrics['Heart: index / thumb gap'] = `${f2(m.indexGap)} / ${f2(m.thumbGap)}`;
       }
-      out.metrics['Trái tim: thấy tay (ms)'] = String(Math.round(this.heart.seenMs));
+      out.metrics['Heart: hands seen (ms)'] = String(Math.round(this.heart.seenMs));
       if (
         heartRaw &&
         this.heart.elapsed(t) >= cfg.holdMs &&
@@ -334,7 +334,7 @@ export class GestureController {
       this.victoryArmed = false;
       this.victory.reset();
     }
-    out.metrics['Chữ V sẵn sàng'] = this.victoryArmed ? 'có' : 'chưa (thả tay)';
+    out.metrics['V sign ready'] = this.victoryArmed ? 'yes' : 'not yet (lower the hand)';
 
     // Sprinkle: continuous while the pose holds.
     this.sprinkle.update(t, top === 'sprinkle', cfg.missGraceMs);
@@ -354,7 +354,7 @@ export class GestureController {
       this.spinRef = null;
     }
     out.spinning = this.spin.isActive();
-    out.metrics['Xoay: số lần đổi chiều'] = String(this.spin.reversalCount());
+    out.metrics['Spin: reversals'] = String(this.spin.reversalCount());
 
     if (top) {
       out.pending = EXTRA_NAMES[top];
@@ -363,7 +363,7 @@ export class GestureController {
       else if (top === 'sprinkle') out.progress = Math.min(1, this.sprinkle.elapsed(t) / cfg.sprinkleHoldMs);
       else out.progress = Math.min(1, this.spin.reversalCount() / cfg.spinReversals);
     } else {
-      out.pending = heartAvailable ? 'Trái tim hoặc cử chỉ thêm' : 'Cử chỉ thêm';
+      out.pending = heartAvailable ? 'Heart or an extra gesture' : 'An extra gesture';
     }
   }
 }

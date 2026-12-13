@@ -20,12 +20,12 @@ export function isThemeButtonEnabled(state: StateId): boolean {
 }
 
 export function buildPanelView(state: StateId, theme: ColorThemeId): PanelView {
-  const done = state === 0 ? 'Chưa có bước nào' : `Bước ${state}: ${STATES_META[state].name}`;
+  const done = state === 0 ? 'No step yet' : `Step ${state}: ${STATES_META[state].name}`;
   const next = state < FINAL_STATE ? STEP_GUIDE[(state + 1) as StepWithGesture] : null;
 
   let note = '';
-  if (state === LAST_SEQUENTIAL_STATE) note = 'Có thêm cử chỉ trong Danh sách';
-  else if (state === FINAL_STATE) note = 'Thử cử chỉ thêm trong Danh sách';
+  if (state === LAST_SEQUENTIAL_STATE) note = 'More gestures in the list';
+  else if (state === FINAL_STATE) note = 'Try the extra gestures in the list';
 
   const themeEnabled = isThemeButtonEnabled(state);
   return {
@@ -34,8 +34,8 @@ export function buildPanelView(state: StateId, theme: ColorThemeId): PanelView {
     note,
     themeEnabled,
     themeTitle: themeEnabled
-      ? `Đổi màu cây (đang là ${COLOR_THEMES[theme].name})`
-      : 'Đổi màu cây (cần có cây trước)',
+      ? `Change the tree color (now ${COLOR_THEMES[theme].name})`
+      : 'Change the tree color (needs the tree first)',
   };
 }
 
