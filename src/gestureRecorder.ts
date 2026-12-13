@@ -2,17 +2,16 @@ import { GESTURE_CONFIG, GestureConfig } from './config';
 import {
   analyzeHand,
   diagnosePinch,
-  diagnoseTwoOpenHigh,
+  diagnoseHorns,
   Hand,
-  highSpread,
   isHeart,
+  isHorns,
   isIndexPointing,
   isOpenHand,
   isPinch,
   isSpinPose,
   isSprinklePose,
   isTwoOpenAtChest,
-  isTwoOpenHigh,
   isVictory,
 } from './gestureRecognizer';
 
@@ -34,11 +33,13 @@ export interface RecordedHand {
     looseCount: number;
     pinchDist: number;
     dirY: number;
+    tipPipRatio: number[];
   };
   poses: {
     open: boolean;
     pointing: boolean;
     pinch: boolean;
+    horns: boolean;
     victory: boolean;
     sprinkle: boolean;
     spin: boolean;
@@ -53,11 +54,9 @@ export interface RecordedFrame {
   twoHands: {
     heart: boolean;
     openAtChest: boolean;
-    openHigh: boolean;
-    spreadPalm: number;
   } | null;
   pinchFailures: string[];
-  openHighFailures: string[];
+  hornsFailures: string[];
 }
 
 export interface Recording {
@@ -85,11 +84,13 @@ export function snapshotFrame(hands: readonly Hand[], t: number, cfg: GestureCon
         looseCount: f.looseCount,
         pinchDist: r4(f.pinchDist),
         dirY: r4(f.dirY),
+        tipPipRatio: f.tipPipRatio.map(r4),
       },
       poses: {
         open: isOpenHand(f, cfg),
         pointing: isIndexPointing(f, cfg),
         pinch: isPinch(f, cfg),
+        horns: isHorns(f, cfg),
         victory: isVictory(h, f, cfg),
         sprinkle: isSprinklePose(f, cfg),
         spin: isSpinPose(f, cfg),
@@ -102,8 +103,6 @@ export function snapshotFrame(hands: readonly Hand[], t: number, cfg: GestureCon
       ? {
           heart: isHeart(hands[0], hands[1], cfg),
           openAtChest: isTwoOpenAtChest(hands[0], hands[1], cfg),
-          openHigh: isTwoOpenHigh(hands[0], hands[1], cfg),
-          spreadPalm: r4(highSpread(hands[0], hands[1])),
         }
       : null;
 
@@ -113,7 +112,7 @@ export function snapshotFrame(hands: readonly Hand[], t: number, cfg: GestureCon
     hands: recorded,
     twoHands,
     pinchFailures: diagnosePinch(hands, cfg).failures,
-    openHighFailures: diagnoseTwoOpenHigh(hands, cfg).failures,
+    hornsFailures: diagnoseHorns(hands, cfg).failures,
   };
 }
 

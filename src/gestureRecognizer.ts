@@ -28,6 +28,8 @@ export interface HandFeatures {
   pinchDist: number;
   /** Vertical part of the unit vector wrist -> middle knuckle. Negative = fingers up. */
   dirY: number;
+  /** Wrist-to-tip divided by wrist-to-middle-joint for index, middle, ring, pinky. Below 1 = folded. */
+  tipPipRatio: [number, number, number, number];
   wrist: Landmark;
 }
 
@@ -50,12 +52,11 @@ export function analyzeHand(lm: Hand, cfg: GestureConfig = GESTURE_CONFIG): Hand
   const palm = palmSize(lm);
   const wrist = lm[0];
 
-  const extended = FINGERS.map(([mcp, pip, tip]) => {
-    const wristToTip = dist2D(wrist, lm[tip]);
-    const wristToPip = dist2D(wrist, lm[pip]);
-    return wristToTip > wristToPip * cfg.extendRatio && dist2D(lm[mcp], lm[tip]) > palm * cfg.extendMinPalm;
-  });
-  const looseCount = FINGERS.filter(([, pip, tip]) => dist2D(wrist, lm[tip]) > dist2D(wrist, lm[pip])).length;
+  const ratios = FINGERS.map(([, pip, tip]) => dist2D(wrist, lm[tip]) / Math.max(1e-6, dist2D(wrist, lm[pip])));
+  const extended = FINGERS.map(
+    ([mcp, , tip], i) => ratios[i] > cfg.extendRatio && dist2D(lm[mcp], lm[tip]) > palm * cfg.extendMinPalm
+  );
+  const looseCount = ratios.filter((r) => r > 1).length;
 
   const thumb =
     dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.07 && dist2D(lm[4], lm[5]) > palm * 0.4;
@@ -74,6 +75,7 @@ export function analyzeHand(lm: Hand, cfg: GestureConfig = GESTURE_CONFIG): Hand
     looseCount,
     pinchDist: dist2D(lm[4], lm[8]) / palm,
     dirY: (lm[9].y - lm[0].y) / palm,
+    tipPipRatio: [ratios[0], ratios[1], ratios[2], ratios[3]],
     wrist,
   };
 }
@@ -95,6 +97,26 @@ export function isPinch(f: HandFeatures, cfg: GestureConfig = GESTURE_CONFIG): b
 export function isVictory(lm: Hand, f: HandFeatures, cfg: GestureConfig = GESTURE_CONFIG): boolean {
   if (!f.index || !f.middle || f.ring || f.pinky) return false;
   return dist2D(lm[8], lm[12]) / f.palm > cfg.victorySpreadPalm;
+}
+
+/** Step 6, horns: index and pinky extended, middle and ring folded. Thumb is not checked. */
+export function isHorns(f: HandFeatures, cfg: GestureConfig = GESTURE_CONFIG): boolean {
+  return hornsFailures(f, cfg).length === 0;
+}
+
+/** Why a hand is not horns; empty when it is. */
+export function hornsFailures(f: HandFeatures, cfg: GestureConfig = GESTURE_CONFIG): string[] {
+  const out: string[] = [];
+  const [, middleRatio, ringRatio] = f.tipPipRatio;
+  if (!f.index) out.push('ngón trỏ chưa duỗi');
+  if (!f.pinky) out.push('ngón út chưa duỗi');
+  if (!(middleRatio < cfg.hornsCurlMaxRatio)) {
+    out.push(`ngón giữa chưa co (tỉ lệ ${middleRatio.toFixed(2)}, cần < ${cfg.hornsCurlMaxRatio})`);
+  }
+  if (!(ringRatio < cfg.hornsCurlMaxRatio)) {
+    out.push(`ngón áp út chưa co (tỉ lệ ${ringRatio.toFixed(2)}, cần < ${cfg.hornsCurlMaxRatio})`);
+  }
+  return out;
 }
 
 /** Hand raised, fingers loosely open and pointing down. */
@@ -141,23 +163,6 @@ export function isTwoOpenAtChest(a: Hand, b: Hand, cfg: GestureConfig = GESTURE_
   const fb = analyzeHand(b, cfg);
   const inBand = (y: number) => y >= cfg.chestWristMinY && y <= cfg.chestWristMaxY;
   return isOpenHand(fa, cfg) && isOpenHand(fb, cfg) && inBand(fa.wrist.y) && inBand(fb.wrist.y);
-}
-
-export function highSpread(a: Hand, b: Hand): number {
-  const avgPalm = (palmSize(a) + palmSize(b)) / 2;
-  return Math.abs(a[0].x - b[0].x) / avgPalm;
-}
-
-export function isTwoOpenHigh(a: Hand, b: Hand, cfg: GestureConfig = GESTURE_CONFIG): boolean {
-  const fa = analyzeHand(a, cfg);
-  const fb = analyzeHand(b, cfg);
-  return (
-    isOpenHand(fa, cfg) &&
-    isOpenHand(fb, cfg) &&
-    fa.wrist.y < cfg.highWristMaxY &&
-    fb.wrist.y < cfg.highWristMaxY &&
-    highSpread(a, b) > cfg.highSpreadPalm
-  );
 }
 
 /** Index of the pointing hand when one hand is open and the other points, else -1. */
@@ -246,34 +251,25 @@ export function diagnosePinch(hands: readonly Hand[], cfg: GestureConfig = GESTU
   return { ok, failures: ok ? [] : failures, info };
 }
 
-/** Step 6. Same conditions as isTwoOpenHigh, spelled out one by one. */
-export function diagnoseTwoOpenHigh(hands: readonly Hand[], cfg: GestureConfig = GESTURE_CONFIG): Diagnosis {
+/** Step 6. Any visible hand making horns; lists what each hand is missing. */
+export function diagnoseHorns(hands: readonly Hand[], cfg: GestureConfig = GESTURE_CONFIG): Diagnosis {
   const info: Record<string, string> = { 'Số tay': String(hands.length) };
-  const failures: string[] = [];
-  if (hands.length !== 2) failures.push(`cần đúng 2 tay, đang thấy ${hands.length}`);
+  if (hands.length === 0) return { ok: false, failures: ['Không thấy tay'], info };
 
-  hands.slice(0, 2).forEach((h, i) => {
+  const failures: string[] = [];
+  let ok = false;
+  hands.forEach((h, i) => {
     const f = analyzeHand(h, cfg);
     const tag = `Tay ${i + 1}`;
-    const openFails = openHandFailures(f, cfg);
-    info[`${tag}: xòe`] = openFails.length === 0 ? 'có' : 'không';
     info[`${tag}: ngón`] = fingerSummary(f);
-    info[`${tag}: cổ tay Y / tâm bàn tay Y`] = `${f2(h[0].y)} / ${f2(h[9].y)}`;
-    info[`${tag}: ngoài khung`] = outOfFrame(h) || 'không';
-    for (const msg of openFails) failures.push(`${tag} chưa xòe: ${msg}`);
-    if (!(f.wrist.y < cfg.highWristMaxY)) {
-      failures.push(`${tag}: cổ tay ở y=${f2(f.wrist.y)}, cần < ${cfg.highWristMaxY}`);
-    }
+    info[`${tag}: tỉ lệ đầu/khớp giữa (trỏ, giữa, áp út, út)`] = f.tipPipRatio.map(f2).join(', ');
+    const off = outOfFrame(h);
+    if (off) info[`${tag}: ngoài khung`] = off;
+    const fails = hornsFailures(f, cfg);
+    if (fails.length === 0) ok = true;
+    for (const msg of fails) failures.push(`${tag}: ${msg}`);
   });
-
-  if (hands.length >= 2) {
-    const spread = highSpread(hands[0], hands[1]);
-    info['Cách ngang (lần cỡ tay)'] = `${f2(spread)} (cần > ${cfg.highSpreadPalm})`;
-    if (!(spread > cfg.highSpreadPalm)) {
-      failures.push(`hai cổ tay cách ngang ${f2(spread)} lần cỡ tay, cần > ${cfg.highSpreadPalm}`);
-    }
-  }
-  return { ok: failures.length === 0, failures, info };
+  return { ok, failures: ok ? [] : failures, info };
 }
 
 // ---------- Debug label ----------
@@ -282,6 +278,7 @@ function singleHandName(lm: Hand, cfg: GestureConfig): string {
   const f = analyzeHand(lm, cfg);
   if (isPinch(f, cfg)) return 'chụm cái-trỏ';
   if (isVictory(lm, f, cfg)) return 'chữ V';
+  if (isHorns(f, cfg)) return 'hình sừng';
   if (isSprinklePose(f, cfg)) return 'ngón chúc xuống';
   if (isIndexPointing(f, cfg)) return 'giơ ngón trỏ';
   if (isOpenHand(f, cfg)) return f.dirY < -cfg.spinUpMin ? 'xòe, hướng lên' : 'xòe';
@@ -295,7 +292,6 @@ export function describeHands(hands: readonly Hand[], cfg: GestureConfig = GESTU
   if (hands.length >= 2) {
     const [a, b] = hands;
     if (isHeart(a, b, cfg)) return 'Hai tay: trái tim';
-    if (isTwoOpenHigh(a, b, cfg)) return 'Hai tay: xòe giơ cao';
     if (isTwoOpenAtChest(a, b, cfg)) return 'Hai tay: xòe ngang ngực';
     if (findOpenPlusPointing(hands, cfg) >= 0) return 'Một tay xòe, một tay giơ ngón trỏ';
     return `Tay 1: ${singleHandName(a, cfg)} | Tay 2: ${singleHandName(b, cfg)}`;

@@ -127,3 +127,16 @@ export function heartPair(cx = 0.5, cy = 0.5, scale = 0.12): [Landmark[], Landma
   b[4] = { ...thumbTip, x: cx + scale * 0.05 };
   return [a, b];
 }
+
+/** Step 6 horns: index and pinky up, middle and ring folded. */
+export const horns = (spec: HandSpec = {}) => makeHand({ thumb: 'curl', middle: 'curl', ring: 'curl', ...spec });
+
+/** Deterministic small noise on every landmark, `amount` in palm units. */
+export function jitter(hand: Landmark[], amount: number, seed = 1, scale = 0.12): Landmark[] {
+  let s = seed;
+  const rand = () => {
+    s = (s * 16807) % 2147483647;
+    return (s / 2147483647) * 2 - 1;
+  };
+  return hand.map((p) => ({ x: p.x + rand() * amount * scale, y: p.y + rand() * amount * scale, z: p.z }));
+}

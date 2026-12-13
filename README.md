@@ -15,7 +15,7 @@ Làm theo thứ tự:
 | 3 | Chụm ngón cái và trỏ, hoặc ký hiệu "thích" | Ngôi sao trên đỉnh |
 | 4 | Xoay ngón trỏ | Dây đèn quấn quanh cây |
 | 5 | Xòe 2 bàn tay | Hộp quà |
-| 6 | Giơ ngón trỏ và ngón út (hình sừng) | Cực quang |
+| 6 | Một tay giơ ngón trỏ và ngón út, ngón giữa và áp út co (hình sừng) | Cực quang |
 | 7 | Hai tay tạo hình trái tim | Một bất ngờ trên bầu trời |
 
 Sau bước 6, dùng theo thứ tự bất kỳ:

@@ -4,13 +4,13 @@ import {
   describeHands,
   findOpenPlusPointing,
   isHeart,
+  isHorns,
   isIndexPointing,
   isOpenHand,
   isPinch,
   isSpinPose,
   isSprinklePose,
   isTwoOpenAtChest,
-  isTwoOpenHigh,
   isVictory,
   Landmark,
 } from '../src/gestureRecognizer';
@@ -19,6 +19,8 @@ import {
   fist,
   heartPair,
   HandSpec,
+  horns,
+  jitter,
   makeHand,
   openHand,
   pinchHand,
@@ -27,7 +29,7 @@ import {
   victory,
 } from './handFixtures';
 
-type Pose = 'open' | 'pointing' | 'pinch' | 'victory' | 'sprinkle' | 'spin';
+type Pose = 'open' | 'pointing' | 'pinch' | 'horns' | 'victory' | 'sprinkle' | 'spin';
 
 function poses(lm: Landmark[]): Set<Pose> {
   const f = analyzeHand(lm);
@@ -35,6 +37,7 @@ function poses(lm: Landmark[]): Set<Pose> {
   if (isOpenHand(f)) out.add('open');
   if (isIndexPointing(f)) out.add('pointing');
   if (isPinch(f)) out.add('pinch');
+  if (isHorns(f)) out.add('horns');
   if (isVictory(lm, f)) out.add('victory');
   if (isSprinklePose(f)) out.add('sprinkle');
   if (isSpinPose(f)) out.add('spin');
@@ -122,6 +125,56 @@ describe('single-hand poses', () => {
   });
 });
 
+describe('step 6: horns', () => {
+  // Base palm size 0.12; 0.5x and 2x, plus off-center and mirrored.
+  const HORN_VARIANTS: HandSpec[] = [
+    { scale: 0.06 },
+    { scale: 0.12 },
+    { scale: 0.24, y: 0.75 },
+    { x: 0.25, scale: 0.1 },
+    { x: 0.75, scale: 0.1, mirror: true },
+    { angle: Math.PI / 6 },
+  ];
+
+  it.each(HORN_VARIANTS)('horns %o, thumb folded or out (thumb is ignored)', (v) => {
+    expect(poses(horns(v))).toEqual(new Set(['horns']));
+    expect(poses(horns({ ...v, thumb: 'ext' })).has('horns')).toBe(true);
+  });
+
+  it.each([0.06, 0.24])('horns with small noise (scale %f)', (scale) => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const lm = jitter(horns({ scale, y: 0.75 }), 0.05, seed, scale);
+      expect(isHorns(analyzeHand(lm))).toBe(true);
+    }
+  });
+
+  it.each(VARIANTS)('not horns: V sign, index only, open hand, fist, pinch %o', (v) => {
+    for (const lm of [victory(v), pointing(v), openHand(v), fist(v), pinchHand(v)]) {
+      expect(poses(lm).has('horns')).toBe(false);
+    }
+  });
+
+  it.each([0.06, 0.24])('negatives stay negative with noise (scale %f)', (scale) => {
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const make of [victory, pointing, openHand, fist]) {
+        const lm = jitter(make({ scale, y: 0.75 }), 0.05, seed, scale);
+        expect(isHorns(analyzeHand(lm))).toBe(false);
+      }
+    }
+  });
+
+  it('half-folded middle finger is not horns', () => {
+    expect(poses(horns({ middle: 'bent' })).has('horns')).toBe(false);
+  });
+
+  it('horns is not mistaken for an extra gesture', () => {
+    for (const v of VARIANTS) {
+      const p = poses(horns(v));
+      expect(p.has('victory') || p.has('sprinkle') || p.has('spin') || p.has('pointing')).toBe(false);
+    }
+  });
+});
+
 describe('two-hand poses', () => {
   it.each([0.07, 0.12, 0.18])('heart (scale %f)', (scale) => {
     const [a, b] = heartPair(0.5, 0.5, scale);
@@ -144,20 +197,10 @@ describe('two-hand poses', () => {
     const a = openHand({ x: 0.3, y: 0.65, scale: 0.1 });
     const b = openHand({ x: 0.7, y: 0.65, scale: 0.1, mirror: true });
     expect(isTwoOpenAtChest(a, b)).toBe(true);
-    expect(isTwoOpenHigh(a, b)).toBe(false);
   });
 
-  it('two open hands raised high and apart', () => {
-    const a = openHand({ x: 0.15, y: 0.28, scale: 0.08 });
-    const b = openHand({ x: 0.85, y: 0.28, scale: 0.08, mirror: true });
-    expect(isTwoOpenHigh(a, b)).toBe(true);
-    expect(isTwoOpenAtChest(a, b)).toBe(false);
-  });
-
-  it('raised hands too close together are not step 6', () => {
-    const a = openHand({ x: 0.45, y: 0.28, scale: 0.08 });
-    const b = openHand({ x: 0.55, y: 0.28, scale: 0.08, mirror: true });
-    expect(isTwoOpenHigh(a, b)).toBe(false);
+  it('two horns hands are not step 5', () => {
+    expect(isTwoOpenAtChest(horns({ x: 0.3, y: 0.65 }), horns({ x: 0.7, y: 0.65, mirror: true }))).toBe(false);
   });
 
   it('chest band rejects hands too low', () => {
@@ -180,6 +223,7 @@ describe('describeHands', () => {
   it('produces plain-text labels', () => {
     expect(describeHands([])).toBe('Không thấy tay');
     expect(describeHands([victory()])).toContain('chữ V');
+    expect(describeHands([horns()])).toContain('hình sừng');
     expect(describeHands(heartPair())).toContain('trái tim');
   });
 });

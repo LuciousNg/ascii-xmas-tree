@@ -6,6 +6,7 @@ import { StateId } from '../src/types';
 import {
   cuppedUp,
   heartPair,
+  horns,
   makeHand,
   openHand,
   pinchHand,
@@ -165,22 +166,40 @@ describe('step 4: rotating index', () => {
 
 describe('steps 5 and 6', () => {
   const chest = still(openHand({ x: 0.3, y: 0.65, scale: 0.1 }), openHand({ x: 0.7, y: 0.65, scale: 0.1, mirror: true }));
-  const high = still(openHand({ x: 0.15, y: 0.28, scale: 0.08 }), openHand({ x: 0.85, y: 0.28, scale: 0.08, mirror: true }));
 
   it('step 5 at chest height', () => {
     expect(new Harness(4).run(chest, 600).sm.getState()).toBe(5);
   });
 
-  it('raised hands do not count as step 5', () => {
-    expect(new Harness(4).run(high, 2000).sm.getState()).toBe(4);
+  it('horns does not count as step 5', () => {
+    expect(new Harness(4).run(still(horns()), 2000).sm.getState()).toBe(4);
   });
 
-  it('step 6 with hands high and apart', () => {
-    expect(new Harness(5).run(high, 600).sm.getState()).toBe(6);
+  it('step 6: horns held 0.5 s, not before', () => {
+    const h = new Harness(5).run(still(horns()), 450);
+    expect(h.sm.getState()).toBe(5);
+    h.run(still(horns()), 150);
+    expect(h.sm.getState()).toBe(6);
   });
 
-  it('chest-height hands do not count as step 6', () => {
-    expect(new Harness(5).run(chest, 2000).sm.getState()).toBe(5);
+  it('step 6 also accepts horns while another hand is visible', () => {
+    expect(new Harness(5).run(still(openHand({ x: 0.3 }), horns({ x: 0.7 })), 600).sm.getState()).toBe(6);
+  });
+
+  it.each([
+    ['two open hands (step 5)', chest],
+    ['V sign', still(victory())],
+    ['index only', still(pointing())],
+    ['open hand', still(openHand())],
+    ['pinch (step 3)', still(pinchHand())],
+  ])('%s does not count as step 6', (_name, frame) => {
+    expect(new Harness(5).run(frame, 2000).sm.getState()).toBe(5);
+  });
+
+  it('debug lists failing conditions while waiting for step 6', () => {
+    const h = new Harness(5).run(still(victory()), 100);
+    expect(h.last.metrics['Tay 1: ngón']).toBe('cái co, trỏ duỗi, giữa duỗi, áp út co, út co');
+    expect(h.last.metrics['Không đạt']).toContain('ngón út chưa duỗi');
   });
 });
 

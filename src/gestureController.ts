@@ -3,20 +3,20 @@ import {
   analyzeHand,
   describeHands,
   diagnosePinch,
-  diagnoseTwoOpenHigh,
+  diagnoseHorns,
   Diagnosis,
   dist2D,
   findOpenPlusPointing,
   Hand,
   heartMetrics,
   isHeart,
+  isHorns,
   isIndexPointing,
   isOpenHand,
   isPinch,
   isSpinPose,
   isSprinklePose,
   isTwoOpenAtChest,
-  isTwoOpenHigh,
   isVictory,
   palmSize,
   Point2D,
@@ -240,8 +240,8 @@ export class GestureController {
         break;
       }
       case 6: {
-        showDiagnosis(out, diagnoseTwoOpenHigh(hands, cfg));
-        this.staticStep(t, to, hands.length === 2 && isTwoOpenHigh(hands[0], hands[1], cfg), out);
+        showDiagnosis(out, diagnoseHorns(hands, cfg));
+        this.staticStep(t, to, hands.some((h) => isHorns(analyzeHand(h, cfg), cfg)), out);
         break;
       }
       default:

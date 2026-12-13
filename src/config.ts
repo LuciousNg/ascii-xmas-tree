@@ -26,9 +26,9 @@ export const GESTURE_CONFIG = {
   chestWristMinY: 0.4,
   chestWristMaxY: 0.85,
 
-  // Step 6: two open hands raised high and apart
-  highWristMaxY: 0.35,
-  highSpreadPalm: 3,
+  // Step 6: horns (index and pinky extended, middle and ring folded; thumb ignored).
+  // Middle and ring count as folded when wrist-to-tip < wrist-to-middle-joint times this.
+  hornsCurlMaxRatio: 1,
 
   // Step 7: two-hand heart
   heartTipMaxPalm: 0.6,

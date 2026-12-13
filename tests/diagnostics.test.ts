@@ -1,48 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import {
-  analyzeHand,
-  diagnosePinch,
-  diagnoseTwoOpenHigh,
-  isPinch,
-  isTwoOpenHigh,
-  Landmark,
-  outOfFrame,
-} from '../src/gestureRecognizer';
+import { analyzeHand, diagnoseHorns, diagnosePinch, isHorns, isPinch, Landmark, outOfFrame } from '../src/gestureRecognizer';
 import { GestureRecorder, RECORD_DURATION_MS } from '../src/gestureRecorder';
-import { fist, openHand, pinchHand, pointing } from './handFixtures';
+import { fist, horns, openHand, pinchHand, pointing, victory } from './handFixtures';
 
-const high = () => [openHand({ x: 0.15, y: 0.28, scale: 0.08 }), openHand({ x: 0.85, y: 0.28, scale: 0.08, mirror: true })];
-
-describe('diagnoseTwoOpenHigh', () => {
+describe('diagnoseHorns', () => {
   const cases: Array<[string, Landmark[][]]> = [
-    ['ok', high()],
-    ['one hand', [high()[0]]],
+    ['horns', [horns()]],
+    ['horns + other hand', [openHand({ x: 0.3 }), horns({ x: 0.7 })]],
+    ['V sign', [victory()]],
+    ['index only', [pointing()]],
+    ['open', [openHand()]],
+    ['fist', [fist()]],
     ['no hands', []],
-    ['chest height', [openHand({ x: 0.3, y: 0.65 }), openHand({ x: 0.7, y: 0.65, mirror: true })]],
-    ['close together', [openHand({ x: 0.45, y: 0.28, scale: 0.08 }), openHand({ x: 0.55, y: 0.28, scale: 0.08 })]],
-    ['one fist', [high()[0], fist({ x: 0.85, y: 0.28, scale: 0.08 })]],
   ];
 
-  it.each(cases)('agrees with isTwoOpenHigh: %s', (_name, hands) => {
-    const d = diagnoseTwoOpenHigh(hands);
-    const expected = hands.length === 2 && isTwoOpenHigh(hands[0], hands[1]);
+  it.each(cases)('agrees with isHorns: %s', (_name, hands) => {
+    const expected = hands.some((h) => isHorns(analyzeHand(h)));
+    const d = diagnoseHorns(hands);
     expect(d.ok).toBe(expected);
     expect(d.failures.length === 0).toBe(expected);
   });
 
-  it('names each failing condition', () => {
-    expect(diagnoseTwoOpenHigh([high()[0]]).failures[0]).toContain('cần đúng 2 tay');
-    const low = diagnoseTwoOpenHigh([openHand({ x: 0.2, y: 0.65 }), openHand({ x: 0.8, y: 0.65 })]).failures;
-    expect(low.some((f) => f.includes('cổ tay ở y=0.65'))).toBe(true);
-    const fistFails = diagnoseTwoOpenHigh([high()[0], fist({ x: 0.85, y: 0.28, scale: 0.08 })]).failures;
-    expect(fistFails.some((f) => f.startsWith('Tay 2 chưa xòe'))).toBe(true);
+  it('names the failing finger', () => {
+    const v = diagnoseHorns([victory()]).failures;
+    expect(v.some((f) => f.includes('ngón út chưa duỗi'))).toBe(true);
+    expect(v.some((f) => f.includes('ngón giữa chưa co'))).toBe(true);
+    const open = diagnoseHorns([openHand()]).failures;
+    expect(open.some((f) => f.includes('ngón áp út chưa co'))).toBe(true);
+    expect(diagnoseHorns([]).failures).toEqual(['Không thấy tay']);
   });
 
-  it('reports wrist and palm-center height and out-of-frame points', () => {
-    const top = openHand({ x: 0.15, y: 0.1, scale: 0.08 });
-    const d = diagnoseTwoOpenHigh([top, high()[1]]);
-    expect(d.info['Tay 1: cổ tay Y / tâm bàn tay Y']).toBe(`${top[0].y.toFixed(2)} / ${top[9].y.toFixed(2)}`);
-    expect(d.info['Tay 1: ngoài khung']).toContain('trên');
+  it('shows finger states', () => {
+    expect(diagnoseHorns([horns()]).info['Tay 1: ngón']).toBe('cái co, trỏ duỗi, giữa co, áp út co, út duỗi');
   });
 });
 
@@ -79,7 +68,7 @@ describe('GestureRecorder', () => {
     let calls = 0;
     for (let t = 1000; t <= 1000 + RECORD_DURATION_MS + 100 && !result; t += 33) {
       calls++;
-      result = rec.push(t % 2 === 0 ? [] : high(), t);
+      result = rec.push(t % 2 === 0 ? [] : [horns()], t);
     }
     expect(result).not.toBeNull();
     expect(rec.isRecording()).toBe(false);
@@ -87,9 +76,10 @@ describe('GestureRecorder', () => {
     expect(result!.video).toEqual({ width: 640, height: 480 });
     expect(result!.frames.length).toBe(calls - 1);
     expect(result!.frames.some((f) => f.handCount === 0)).toBe(true);
-    const withHands = result!.frames.find((f) => f.handCount === 2)!;
+    const withHands = result!.frames.find((f) => f.handCount === 1)!;
     expect(withHands.hands[0].landmarks).toHaveLength(21);
-    expect(withHands.twoHands?.openHigh).toBe(true);
-    expect(rec.push(high(), 99999)).toBeNull();
+    expect(withHands.hands[0].poses.horns).toBe(true);
+    expect(withHands.hornsFailures).toEqual([]);
+    expect(rec.push([horns()], 99999)).toBeNull();
   });
 });
