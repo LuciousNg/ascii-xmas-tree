@@ -1,31 +1,73 @@
+/* Design system "Kính băng": dark glass HUD over the night scene.
+ * One accent (ice cyan) for what is next, pressed or live; green only for a running camera, red only for an error.
+ * Faces: Space Grotesk (heads), Be Vietnam Pro (text), JetBrains Mono (readouts); all three carry Vietnamese glyphs. */
 :root {
   color-scheme: dark;
+
+  /* Scale */
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
-  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.375rem; --text-2xl: 1.75rem; --text-3xl: 2.25rem;
+  --text-display-s: 1.375rem; --text-display: 1.75rem; --text-section: 1.125rem; --text-title: 1rem; --text-lead: 1rem;
+  --text-intro: 3.5rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-success: oklch(50% 0.12 150);
+  --dur-micro: 120ms; --dur-short: 200ms; --dur-long: 400ms;
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  /* Ribbon, two-in-the-morning: blue-black night, one lit amber window, dark metal lit from above. */
-  --color-paper: oklch(13.2% 0.022 258); --color-paper-2: oklch(16.4% 0.022 258); --color-paper-3: oklch(19.6% 0.02 258);
-  --color-scrim: oklch(13.2% 0.022 258 / 0.55); --color-glass: oklch(16.4% 0.022 258 / 0.9); --color-glass-2: oklch(19.6% 0.02 258 / 0.9);
-  --color-ink: oklch(93.5% 0.012 85); --color-ink-2: oklch(84% 0.014 85); --color-muted: oklch(72% 0.02 255);
-  --color-rule: oklch(27% 0.022 258); --color-rule-2: oklch(22% 0.022 258);
-  --color-accent: oklch(82% 0.095 68); --color-accent-soft: oklch(34% 0.05 68); --color-accent-ink: oklch(20% 0.03 62); --color-focus: oklch(82% 0.095 68);
-  --color-error: oklch(72% 0.15 27);
-  --metal-hi: oklch(44% 0.012 255); --metal-lo: oklch(25% 0.014 255);
-  --edge-light: inset 0 1px 0 oklch(100% 0 0 / 0.16);
-  --edge-lit: inset 0 1px 0 oklch(100% 0 0 / 0.45), inset 0 -1px 0 oklch(0% 0 0 / 0.15);
-  --color-accent-hi: oklch(88% 0.08 72);
-  --shadow-inset: inset 0 1px 2px oklch(0% 0 0 / 0.7), inset 0 0 0 1px oklch(0% 0 0 / 0.35);
-  --shadow-part: 0 1px 0 oklch(0% 0 0 / 0.5), 0 8px 16px -6px oklch(0% 0 0 / 0.6);
-  --shadow-panel: 0 1px 0 oklch(0% 0 0 / 0.4), 0 24px 48px -16px oklch(0% 0 0 / 0.7);
-  --font-display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif; --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-  --font-outlier: ui-monospace, Consolas, monospace;
-  --text-intro: 3.5rem;
-  --radius-card: 20px; --radius-part: 6px; --radius-pill: 999px; --rule-hair: 1px;
-  --shadow-card: none;
-  --tracking-display: -0.035em; --display-weight: 400;
+
+  /* Night (primitives) */
+  --color-paper: oklch(12.5% 0.016 250);
+  --color-paper-2: oklch(17% 0.018 250);
+  --color-paper-3: oklch(21% 0.02 250);
+
+  /* Text */
+  --color-ink: oklch(96% 0.008 235);
+  --color-ink-2: oklch(86% 0.014 240);
+  --color-muted: oklch(73% 0.022 250);
+
+  /* Signals */
+  --color-accent: oklch(86% 0.1 215);
+  --color-accent-dim: oklch(86% 0.1 215 / 0.18);
+  --color-accent-line: oklch(86% 0.1 215 / 0.55);
+  --color-accent-ink: oklch(19% 0.035 230);
+  --color-focus: oklch(86% 0.1 215);
+  --color-live: oklch(84% 0.15 155);
+  --color-error: oklch(73% 0.16 25);
+  --color-success: var(--color-live);
+
+  /* Glass */
+  --glass: oklch(20% 0.02 250 / 0.58);
+  --glass-strong: oklch(16% 0.02 250 / 0.82);
+  --glass-solid: oklch(17% 0.018 250);
+  --glass-fill: oklch(100% 0 0 / 0.06);
+  --glass-fill-hover: oklch(100% 0 0 / 0.11);
+  --glass-track: oklch(100% 0 0 / 0.09);
+  --glass-line: oklch(100% 0 0 / 0.12);
+  --glass-line-strong: oklch(100% 0 0 / 0.24);
+  --glass-blur: blur(18px) saturate(140%);
+  --color-scrim: oklch(8% 0.012 250 / 0.6);
+  --color-rule: var(--glass-line);
+
+  /* Depth */
+  --edge-light: inset 0 1px 0 oklch(100% 0 0 / 0.1);
+  --shadow-float: 0 1px 0 oklch(0% 0 0 / 0.35), 0 16px 40px -12px oklch(0% 0 0 / 0.7);
+  --shadow-control: 0 1px 2px oklch(0% 0 0 / 0.4);
+  --glow-accent: 0 0 14px oklch(86% 0.1 215 / 0.45);
+
+  /* Shape */
+  --radius-panel: 16px; --radius-control: 10px; --radius-chip: 6px; --radius-pill: 999px; --rule-hair: 1px;
+
+  /* Faces */
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --display-weight: 500; --tracking-display: -0.02em;
+}
+
+/* No glass where the user asks for less transparency or the browser cannot blur. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--glass-solid); --glass-strong: var(--glass-solid); --glass-blur: none; }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  :root { --glass: oklch(17% 0.018 250 / 0.94); --glass-strong: var(--glass-solid); }
 }
