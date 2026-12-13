@@ -1,67 +1,69 @@
 # ASCII Xmas Tree
 
-Cây thông Noel 3D vẽ bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam. Chạy hoàn toàn trên trình duyệt, hình ảnh camera không gửi đi đâu.
+A 3D Christmas tree made of glowing ASCII characters, controlled by hand gestures through your webcam. Everything runs entirely in your browser; camera images are never sent anywhere.
 
-## Cử chỉ
+## Gestures
 
-Làm theo thứ tự (tên như trong app):
+Perform the gestures in the following order (names match those used in the app):
 
-| Bước | Cử chỉ | Kết quả |
+| Step | Gesture | Result |
 |---|---|---|
-| 1 | Open one hand: xòe một bàn tay, giữ nửa giây | Giọt nước rơi, mầm cây mọc |
-| 2 | Open hand + circle: một tay xòe, tay kia xoay ngón trỏ | Mầm lớn thành cây thông |
-| 3 | Pinch: chụm đầu ngón cái và ngón trỏ, giữ nửa giây | Ngôi sao trên đỉnh |
-| 4 | Index circle: một ngón trỏ vẽ đủ một vòng trong 1,5 giây | Dây đèn quấn quanh cây |
-| 5 | Open both hands: xòe cả hai tay, tách nhau, giữ nửa giây | Hộp quà dưới gốc |
-| 6 | Horns: giơ ngón trỏ và ngón út, co ngón giữa và áp út | Cực quang |
-| 7 | Two-hand heart: hai đầu ngón trỏ chạm nhau ở trên, hai ngón cái ở dưới | Một bất ngờ trên bầu trời |
+| 1 | Open one hand: spread the fingers of one hand and hold for half a second | A water droplet falls and a seedling begins to grow |
+| 2 | Open hand + circle: keep one hand open while tracing a circle with the other hand's index finger | The seedling grows into a Christmas tree |
+| 3 | Pinch: bring the tips of your thumb and index finger together and hold for half a second | A star appears on top of the tree |
+| 4 | Index circle: trace one complete circle with your index finger within 1.5 seconds | A string of lights wraps around the tree |
+| 5 | Open both hands: spread both hands apart and hold for half a second | Gift boxes appear beneath the tree |
+| 6 | Horns: raise your index and little fingers while folding your middle and ring fingers | An aurora appears |
+| 7 | Two-hand heart: touch the tips of your index fingers together at the top and your thumbs together at the bottom | A surprise appears in the sky |
 
-Từ bước 6, dùng theo thứ tự bất kỳ:
+Starting from step 6, you can use the following gestures in any order:
 
-| Cử chỉ | Kết quả |
+| Gesture | Result |
 |---|---|
-| V sign: giơ ngón trỏ và ngón giữa | Đổi màu cây |
-| Sprinkle snow: tay ở trên, lòng bàn tay úp, đưa qua lại | Tuyết rơi dưới tay |
-| Wrist shake: khum tay, ngón hướng lên, lắc cổ tay | Cây quay nhanh hơn |
+| V sign: raise your index and middle fingers | Change the tree's colors |
+| Sprinkle snow: hold your hand above the scene, palm facing down, and move it from side to side | Snow falls beneath your hand |
+| Wrist shake: curl your fingers with them pointing upward, then shake your wrist | Make the tree spin faster |
 
-## Phím tắt
+## Keyboard Shortcuts
 
-- R: chơi lại. D: bảng debug. L: ghi 3 giây tọa độ tay ra file JSON.
-- 0-7: nhảy tới bước đó, chỉ khi bật debug hoặc khi camera không dùng được (bị chặn, không có camera, không tải được model).
+- `R`: replay. 
+- `D`: open the debug panel. 
+- `L`: save three seconds of hand-coordinate data to a JSON file.
+- `0–7`: jump to a step. This is available only when debug mode is enabled or the camera cannot be used (permission denied, no camera available, or model failed to load).
 
-## Yêu cầu
+## Requirements
 
-- Webcam. Chrome, Edge, Firefox hoặc Safari bản mới. Máy có GPU chạy mượt hơn; máy yếu thì cảnh tự giảm độ mịn một lần lúc mở trang.
-- Camera chỉ chạy trên HTTPS (hoặc `localhost`). Mở bằng `http://` qua mạng thì app báo lỗi và chuyển sang điều khiển bằng phím.
+- A webcam and a recent version of Chrome, Edge, Firefox, or Safari. A machine with a GPU will run the app more smoothly. On lower-end machines, the scene automatically reduces its detail once when the page loads.
+- Camera access requires HTTPS (or `localhost`). If the app is opened over HTTP through a network address, it displays an error and switches to keyboard controls.
 
-## Chạy
+## Run Locally
 
 ```bash
 npm install
-npm run fetch-model   # tải model nhận diện tay (7,5 MB) vào public/models, chỉ cần một lần
+npm run fetch-model   # Downloads the hand-recognition model (7.5 MB) to public/models; only needed once
 npm run dev
 ```
 
-Mở địa chỉ Vite in ra (thường là `http://localhost:5173`), bấm Start rồi cho phép camera. Không có file model thì app tải model từ `storage.googleapis.com`.
+Open the URL printed by Vite (usually `http://localhost:5173`), click **Start**, and allow camera access. If the model file is not present, the app downloads it from `storage.googleapis.com`.
 
-`npm run dev` và `npm run build` tự chép WASM của MediaPipe từ `node_modules` vào `public/wasm`.
+`npm run dev` and `npm run build` automatically copy the MediaPipe WASM files from `node_modules` into `public/wasm`.
 
-Kiểm tra: `npm test`, `npm run build`. Đo khung hình: `npm run bench:frames` (Chromium headless, chỉ để so sánh giữa các bản).
+Checks: `npm test`, `npm run build`. Benchmark frame performance with `npm run bench:frames` (uses headless Chromium and is intended only for comparing versions).
 
-## Deploy
+## Deployment
 
-Build ra `dist/`, là trang tĩnh. Chọn một cách:
+The build output is a static site in `dist/`. Choose one of the following options:
 
-- Vercel: import repo, `vercel.json` đã có lệnh build và thư mục `dist`.
-- Netlify: import repo, `netlify.toml` đã có sẵn.
-- GitHub Pages: vào Settings > Pages, chọn Source là GitHub Actions, rồi chạy tay workflow "Deploy to GitHub Pages" (`.github/workflows/deploy-pages.yml`) ở tab Actions. Workflow tự đặt đường dẫn gốc là `/<tên repo>/`.
+- **Vercel:** Import the repository. `vercel.json` already contains the build command and output directory (`dist`).
+- **Netlify:** Import the repository. `netlify.toml` is already configured.
+- **GitHub Pages:** Go to **Settings > Pages**, set the source to **GitHub Actions**, then manually run the **Deploy to GitHub Pages** workflow (`.github/workflows/deploy-pages.yml`) from the Actions tab. The workflow automatically sets the base path to `/<repository-name>/`.
 
-Deploy vào thư mục con ở chỗ khác: `BASE_PATH=/thu-muc/ npm run build`.
+To deploy to a subdirectory elsewhere, run:
 
-## Công nghệ
+```bash
+BASE_PATH=/subdirectory/ npm run build
+```
 
-Vite, TypeScript, Canvas 2D, MediaPipe Hand Landmarker, Web Audio API.
+## Tech Stack
 
-## Tác giả
-
-[Lucious (Nguyễn Phúc Bình)](https://github.com/LuciousNg)
+Vite, TypeScript, Canvas 2D, MediaPipe Hand Landmarker, and the Web Audio API.
