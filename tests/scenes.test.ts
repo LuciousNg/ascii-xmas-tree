@@ -303,14 +303,14 @@ describe('timelines', () => {
     expect(sweepGlow(0)).toBe(0);
     expect(sweepGlow(1)).toBe(0);
     expect(sweepGlow(0.35)).toBeGreaterThan(0.9);
-    const n = ORNAMENT_COUNT;
-    for (let k = 0; k < n; k++) {
-      expect(ornamentReveal(0, k, n)).toBe(0);
-      // No bauble before the foliage is complete.
-      expect(ornamentReveal(0.7, k, n)).toBe(0);
-      expect(ornamentReveal(1, k, n)).toBeCloseTo(1, 6);
+    // Baubles come with the foliage: a low one is out while a high one is not yet, all by the end.
+    for (const hN of [0.25, 0.5, 0.85]) {
+      expect(ornamentReveal(0, hN)).toBe(0);
+      expect(ornamentReveal(1, hN)).toBeCloseTo(1, 6);
+      // Never before the foliage at its height has formed.
+      for (let g = 0; g <= 1; g += 0.02) if (foliageReveal(g, hN) < 1) expect(ornamentReveal(g, hN)).toBe(0);
     }
-    expect(ornamentReveal(0.8, 0, n)).toBeGreaterThan(ornamentReveal(0.8, n - 1, n));
+    expect(ornamentReveal(0.35, 0.25)).toBeGreaterThan(ornamentReveal(0.35, 0.8));
   });
 
   it('state machine runs the timelines forward and fades them out after a reset', () => {

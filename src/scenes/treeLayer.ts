@@ -223,15 +223,18 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
   const [lx, ly, lz] = LIGHT;
   let written = 0;
 
-  // Trunk: a cylinder from the ground to just inside the lowest tier.
-  const trunkAlpha = st.presence * smoothstep(0, 0.05, g);
-  if (trunkAlpha > 0.01) {
+  // Trunk: a cylinder from the ground to just inside the lowest tier, formed by the same climb
+  // as the foliage, so the tree grows as one piece.
+  const sweepT = g < 1;
+  if (st.presence > 0.01) {
     const top = shape.foliageBottomY + 0.04 * TREE_HEIGHT;
     const hPx = (top - TREE_BASE_Y) * cam.unitPx;
     const nY = Math.max(2, Math.ceil((hPx / ch) * 2));
     const nA = Math.max(4, Math.ceil(((Math.PI * TRUNK_RADIUS * cam.unitPx) / cw) * 2));
     for (let i = 0; i < nY; i++) {
       const y = TREE_BASE_Y + ((i + 0.5) / nY) * (top - TREE_BASE_Y);
+      const trunkAlpha = st.presence * (sweepT ? foliageReveal(g, (y - TREE_BASE_Y) / TREE_HEIGHT) : 1);
+      if (trunkAlpha <= 0.01) continue;
       for (let j = 0; j <= nA; j++) {
         const phi = (j / nA) * Math.PI;
         const c = Math.cos(phi);

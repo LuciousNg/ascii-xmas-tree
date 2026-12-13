@@ -716,9 +716,8 @@ export class AsciiRenderer {
     const a = this.atlas;
     const dark = a.colorId(ORNAMENT_COLOR);
     const light = a.colorId(ORNAMENT_LIGHT);
-    const total = this.ornaments.length;
     for (const o of this.ornaments) {
-      const pop = ornamentReveal(progress.growth, o.order, total);
+      const pop = ornamentReveal(progress.growth, (o.y - TREE_BASE_Y) / TREE_HEIGHT);
       if (pop <= 0.01) continue;
       if (!this.cam.project(o.x, o.y, o.z, true)) continue;
       const col = Math.floor(this.cam.sx / grid.cw);
@@ -948,9 +947,10 @@ export class AsciiRenderer {
       if (i === prev) continue;
       prev = i;
       const seg = Math.floor((k / n) * bulbs - 0.5);
-      this.overlay(col, row, cam.depth - 3, wireChar, colors[(((seg % colors.length) + colors.length) % colors.length)], 1, 0);
+      // A soft halo in its own color keeps the wire from sinking into the foliage.
+      this.overlay(col, row, cam.depth - 3, wireChar, colors[(((seg % colors.length) + colors.length) % colors.length)], 1, 1);
     }
-    // Bulbs: one bright '@' each with a soft glow, evenly spaced on the wire; a twinkle is a '*'.
+    // Bulbs: two bright '@' each with a soft glow, evenly spaced on the wire.
     const shownBulbs = Math.floor(shown * bulbs + 0.5);
     for (let b = 0; b < shownBulbs; b++) {
       const k = Math.min(n, Math.round(((b + 0.5) / bulbs) * n));
@@ -961,7 +961,9 @@ export class AsciiRenderer {
       const color = colors[b % colors.length];
       const c0 = Math.floor(cam.sx / grid.cw);
       const r0 = Math.floor(cam.sy / grid.ch);
+      // Two cells wide: about as wide as a row is tall, so the bulb reads as a round light.
       grid.plot(c0, r0, cam.depth - 5, bulb, color, 1, 1, KIND_OTHER);
+      grid.plot(c0 + 1, r0, cam.depth - 5, bulb, color, 1, 1, KIND_OTHER);
       // A twinkle: a small warm-white '*' over the bulb.
       if (twinkle) this.overlay(c0, r0, cam.depth - 6, sparkle, sparkleColor, 1, 1, true);
     }

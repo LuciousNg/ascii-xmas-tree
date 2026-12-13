@@ -94,9 +94,8 @@ export function sproutGrowth(t: number): number {
 export const SWEEP_END = 0.7;
 /** Height band (fraction of the tree) over which a particle fades in behind the sweep. */
 export const REVEAL_BAND = 0.06;
-const ORNAMENT_FIRST = SWEEP_END + 0.04;
-const ORNAMENT_LAST = 0.92;
-const ORNAMENT_POP = 0.07;
+/** A bauble pops over this much of the tree's height, once the foliage under it is formed. */
+const ORNAMENT_POP = 0.1;
 
 /** Height of the sweep front, as a fraction of the tree height (ends past 1). */
 export function sweepHeight(g: number): number {
@@ -115,8 +114,7 @@ export function sweepGlow(g: number): number {
   return smoothstep(0, 0.06, g) * (1 - smoothstep(SWEEP_END - 0.04, SWEEP_END + 0.06, g));
 }
 
-/** Bauble number `order` (0-based) of `total` pops in after the foliage is complete. */
-export function ornamentReveal(g: number, order: number, total: number): number {
-  const start = ORNAMENT_FIRST + (total > 1 ? order / (total - 1) : 0) * (ORNAMENT_LAST - ORNAMENT_FIRST);
-  return easeOutBack((g - start) / ORNAMENT_POP);
+/** A bauble at normalized height hN pops in as the sweep climbs past it, with the foliage. */
+export function ornamentReveal(g: number, hN: number): number {
+  return easeOutBack((sweepHeight(g) - hN - REVEAL_BAND) / ORNAMENT_POP);
 }
