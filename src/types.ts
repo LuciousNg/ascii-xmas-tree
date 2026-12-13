@@ -20,34 +20,20 @@ export const COLOR_THEMES: readonly ColorThemeMeta[] = [
 
 export interface StateMeta {
   id: StateId;
+  /** Name of the scene once this step is done. Gesture texts live in gestureGuide.ts. */
   name: string;
-  /** Gesture that leads INTO this state (empty for state 0). */
-  gesture: string;
-  description: string;
 }
 
 export const STATES_META: readonly StateMeta[] = [
-  { id: 0, name: 'Đêm tĩnh lặng', gesture: '', description: 'Trời tối, tuyết nhỏ rơi' },
-  { id: 1, name: 'Mầm cây', gesture: 'Xòe 1 bàn tay', description: 'Giọt nước rơi, mầm cây nhú lên' },
-  {
-    id: 2,
-    name: 'Cây thông',
-    gesture: 'Một tay xòe, tay kia xoay ngón trỏ đủ 1 vòng',
-    description: 'Mầm lớn thành cây thông',
-  },
-  { id: 3, name: 'Ngôi sao', gesture: 'Chụm ngón cái và ngón trỏ', description: 'Ngôi sao hiện trên đỉnh' },
-  { id: 4, name: 'Dây đèn', gesture: 'Giơ ngón trỏ và xoay đủ 1 vòng', description: 'Dây đèn quấn quanh cây' },
-  { id: 5, name: 'Hộp quà', gesture: 'Xòe cả 2 bàn tay, không chồng lên nhau', description: 'Hộp quà quanh gốc cây' },
-  {
-    id: 6,
-    name: 'Cực quang',
-    gesture: 'Một tay giơ ngón trỏ và ngón út, ngón giữa và áp út co (hình sừng)',
-    description: 'Cực quang trên bầu trời',
-  },
-  { id: 7, name: 'Bất ngờ', gesture: 'Hai tay tạo hình trái tim', description: 'Một bất ngờ trên bầu trời' },
+  { id: 0, name: 'Đêm tĩnh lặng' },
+  { id: 1, name: 'Mầm cây' },
+  { id: 2, name: 'Cây thông' },
+  { id: 3, name: 'Ngôi sao' },
+  { id: 4, name: 'Dây đèn' },
+  { id: 5, name: 'Hộp quà' },
+  { id: 6, name: 'Cực quang' },
+  { id: 7, name: 'Bất ngờ' },
 ] as const;
-
-export const EXTRA_GESTURES_HINT = 'Chữ V: đổi màu | Ngón chúc xuống: rắc tuyết | Lắc cổ tay: cây quay nhanh';
 
 export type ParticleGroup = 'idle' | 'ground' | 'tree' | 'star' | 'lights' | 'gifts' | 'aurora' | 'snow';
 

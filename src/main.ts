@@ -7,75 +7,170 @@ import { GestureRecorder, Recording } from './gestureRecorder';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
-import { COLOR_THEMES, EXTRA_GESTURES_HINT, LAST_SEQUENTIAL_STATE, STATES_META } from './types';
+import { EXTRA_GUIDE, EXTRAS_UNLOCK_NOTE, GuideEntry, STEP_GUIDE, StepWithGesture } from './gestureGuide';
+import {
+  ICON_CAMERA,
+  ICON_CHEVRON_LEFT,
+  ICON_CLOSE,
+  ICON_LIST,
+  ICON_REPLAY,
+  ICON_SOUND_OFF,
+  ICON_SOUND_ON,
+  ICON_THEME,
+} from './ui/icons';
+import { buildPanelView } from './ui/panelModel';
 
-interface HudRefs {
-  cameraToggleBtn: HTMLButtonElement;
-  musicToggleBtn: HTMLButtonElement;
-  liveStatusEl: HTMLElement;
-  holdFillEl: HTMLElement;
+type IconName = 'sound-on' | 'sound-off' | 'list' | 'theme' | 'camera' | 'chevron' | 'replay' | 'close';
+
+const ICONS: Record<IconName, string> = {
+  'sound-on': ICON_SOUND_ON,
+  'sound-off': ICON_SOUND_OFF,
+  list: ICON_LIST,
+  theme: ICON_THEME,
+  camera: ICON_CAMERA,
+  chevron: ICON_CHEVRON_LEFT,
+  replay: ICON_REPLAY,
+  close: ICON_CLOSE,
+};
+
+function byId<T extends HTMLElement = HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing #${id} in index.html`);
+  return el as T;
 }
 
-function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
-  root.innerHTML = `
-    <div class="hud-card">
-      <div class="hud-header">
-        <span class="hud-badge">3D ASCII</span>
-        <span class="hud-title">Christmas Tree</span>
-      </div>
-      <div class="hud-current">
-        <div class="hud-state-label" id="hud-state-label"></div>
-        <div class="hud-state-desc" id="hud-state-desc"></div>
-        <div class="hud-next-hint" id="hud-next-hint"></div>
-      </div>
-      <div class="hud-camera-section">
-        <div class="hud-action-row">
-          <button type="button" class="hud-cam-btn" id="camera-toggle-btn">Bật Cam</button>
-          <button type="button" class="hud-music-btn" id="music-toggle-btn">Bật nhạc</button>
-          <button type="button" class="hud-theme-btn" id="theme-toggle-btn" title="Đổi màu cây">Màu</button>
-        </div>
-        <div class="hud-live-status" id="hud-live-status">Camera: Đang khởi tạo...</div>
-        <div class="hud-hold-track" aria-hidden="true">
-          <div class="hud-hold-fill" id="hud-hold-fill"></div>
-        </div>
-      </div>
-    </div>
-  `;
+/** Icons are static SVG strings from icons.ts, never user data. */
+function setIcon(slot: Element, name: IconName): void {
+  slot.innerHTML = ICONS[name];
+}
 
-  const labelEl = root.querySelector<HTMLElement>('#hud-state-label')!;
-  const descEl = root.querySelector<HTMLElement>('#hud-state-desc')!;
-  const nextHintEl = root.querySelector<HTMLElement>('#hud-next-hint')!;
-  const cameraToggleBtn = root.querySelector<HTMLButtonElement>('#camera-toggle-btn')!;
-  const musicToggleBtn = root.querySelector<HTMLButtonElement>('#music-toggle-btn')!;
-  const themeToggleBtn = root.querySelector<HTMLButtonElement>('#theme-toggle-btn')!;
-  const liveStatusEl = root.querySelector<HTMLElement>('#hud-live-status')!;
-  const holdFillEl = root.querySelector<HTMLElement>('#hud-hold-fill')!;
+function fillIcons(): void {
+  document.querySelectorAll<HTMLElement>('.icon-slot[data-icon]').forEach((slot) => {
+    setIcon(slot, slot.dataset.icon as IconName);
+  });
+}
 
-  stateMachine.subscribe((activeId) => {
-    const meta = STATES_META[activeId];
-    const nextId = stateMachine.getNextStep();
+function guideItem(entry: GuideEntry, badge: string, extra: boolean): HTMLLIElement {
+  const li = document.createElement('li');
+  li.className = extra ? 'guide-item is-extra' : 'guide-item';
+  const parts: Array<[string, string]> = [
+    ['guide-badge', badge],
+    ['guide-name', entry.name],
+    ['guide-how', entry.how],
+    ['guide-purpose', entry.purpose],
+  ];
+  for (const [cls, text] of parts) {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.textContent = text;
+    li.appendChild(el);
+  }
+  return li;
+}
 
-    labelEl.textContent = `Bước ${meta.id}: ${meta.name}`;
-    descEl.textContent = meta.description;
-    if (activeId < LAST_SEQUENTIAL_STATE && nextId !== null) {
-      nextHintEl.textContent = `Tiếp theo: ${STATES_META[nextId].gesture}`;
-    } else if (activeId === LAST_SEQUENTIAL_STATE) {
-      nextHintEl.textContent = `Tiếp theo: ${STATES_META[LAST_SEQUENTIAL_STATE + 1].gesture}. ${EXTRA_GESTURES_HINT}`;
-    } else {
-      nextHintEl.textContent = EXTRA_GESTURES_HINT;
-    }
-    themeToggleBtn.disabled = !stateMachine.canChangeThemeManually();
+interface GestureListRefs {
+  open(currentNext: number | null): void;
+}
+
+function createGestureList(): GestureListRefs {
+  const modal = byId('gesture-list');
+  const steps = byId('guide-steps');
+  const extras = byId('guide-extras');
+  byId('guide-extras-note').textContent = EXTRAS_UNLOCK_NOTE;
+
+  const stepItems = (Object.keys(STEP_GUIDE) as unknown as StepWithGesture[]).map((id) => {
+    const li = guideItem(STEP_GUIDE[id], String(id), false);
+    steps.appendChild(li);
+    return { id: Number(id), li };
+  });
+  EXTRA_GUIDE.forEach((entry) => extras.appendChild(guideItem(entry, '+', true)));
+
+  let opener: HTMLElement | null = null;
+  const close = () => {
+    modal.hidden = true;
+    opener?.focus();
+  };
+  byId('gesture-list-close').addEventListener('click', close);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) close();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.hidden) close();
   });
 
-  stateMachine.subscribeTheme((themeId) => {
-    themeToggleBtn.textContent = `Màu: ${COLOR_THEMES[themeId].name}`;
+  return {
+    open(currentNext) {
+      for (const { id, li } of stepItems) li.classList.toggle('is-current', id === currentNext);
+      opener = document.activeElement as HTMLElement | null;
+      modal.hidden = false;
+      byId('gesture-list-close').focus();
+    },
+  };
+}
+
+interface SidePanelRefs {
+  soundBtn: HTMLButtonElement;
+  cameraBtn: HTMLButtonElement;
+  cameraBtnText: HTMLElement;
+  statusEl: HTMLElement;
+  holdFillEl: HTMLElement;
+  setSound(on: boolean): void;
+}
+
+function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRefs): SidePanelRefs {
+  const tab = byId('side-tab');
+  const toggle = byId<HTMLButtonElement>('tab-toggle');
+  const doneEl = byId('tab-done');
+  const nextNameEl = byId('tab-next-name');
+  const nextDetailEl = byId('tab-next-detail');
+  const nextHowEl = byId('tab-next-how');
+  const nextPurposeEl = byId('tab-next-purpose');
+  const noteEl = byId('tab-note');
+  const soundBtn = byId<HTMLButtonElement>('btn-sound');
+  const themeBtn = byId<HTMLButtonElement>('btn-theme');
+
+  toggle.addEventListener('click', () => {
+    const open = !tab.classList.contains('is-open');
+    tab.classList.toggle('is-open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.title = open ? 'Thu gọn bảng' : 'Mở bảng';
   });
 
-  themeToggleBtn.addEventListener('click', () => {
+  const render = () => {
+    const view = buildPanelView(stateMachine.getState(), stateMachine.getTheme());
+    doneEl.textContent = view.done;
+    nextNameEl.textContent = view.next ? view.next.name : 'Đã xong tất cả các bước';
+    nextDetailEl.hidden = !view.next;
+    nextHowEl.textContent = view.next?.how ?? '';
+    nextPurposeEl.textContent = view.next?.purpose ?? '';
+    noteEl.textContent = view.note;
+    themeBtn.disabled = !view.themeEnabled;
+    themeBtn.title = view.themeTitle;
+  };
+  stateMachine.subscribe(render);
+  stateMachine.subscribeTheme(render);
+
+  themeBtn.addEventListener('click', () => {
     stateMachine.changeThemeManually();
   });
+  byId('btn-list').addEventListener('click', () => {
+    gestureList.open(stateMachine.getNextStep());
+  });
 
-  return { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl };
+  const soundIcon = soundBtn.querySelector('.icon-slot')!;
+  return {
+    soundBtn,
+    cameraBtn: byId<HTMLButtonElement>('btn-camera'),
+    cameraBtnText: byId('btn-camera-text'),
+    statusEl: byId('tab-status'),
+    holdFillEl: byId('hold-fill'),
+    setSound(on) {
+      soundBtn.classList.toggle('is-on', on);
+      soundBtn.setAttribute('aria-pressed', String(on));
+      soundBtn.title = on ? 'Tắt âm thanh' : 'Bật âm thanh';
+      setIcon(soundIcon, on ? 'sound-on' : 'sound-off');
+    },
+  };
 }
 
 function downloadRecording(rec: Recording): void {
@@ -92,15 +187,11 @@ function downloadRecording(rec: Recording): void {
 }
 
 function bootstrap(): void {
-  const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
-  const hudRoot = document.getElementById('hud');
-  const cameraWidget = document.getElementById('camera-widget');
-  const videoEl = document.getElementById('webcam') as HTMLVideoElement | null;
-  const overlayCanvas = document.getElementById('hand-overlay') as HTMLCanvasElement | null;
-
-  if (!canvas || !hudRoot || !cameraWidget || !videoEl || !overlayCanvas) {
-    throw new Error('Missing required DOM elements in index.html');
-  }
+  const canvas = byId<HTMLCanvasElement>('scene');
+  const cameraWidget = byId('camera-widget');
+  const videoEl = byId<HTMLVideoElement>('webcam');
+  const overlayCanvas = byId<HTMLCanvasElement>('hand-overlay');
+  fillIcons();
 
   const stateMachine = new StateMachine();
   const renderer = new AsciiRenderer(canvas);
@@ -110,7 +201,8 @@ function bootstrap(): void {
   const recorder = new GestureRecorder();
   let recordNote = '';
 
-  const { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl } = createHud(hudRoot, stateMachine);
+  const panel = createSidePanel(stateMachine, createGestureList());
+  const { cameraBtn, cameraBtnText, statusEl: liveStatusEl, holdFillEl } = panel;
 
   const keyboard = new KeyboardController({
     onReset: () => stateMachine.reset(),
@@ -133,7 +225,7 @@ function bootstrap(): void {
     },
   });
 
-  let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Đã tắt', handCount: 0 };
+  let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Chưa bật', handCount: 0 };
   let latestOutput: ControllerOutput | null = null;
 
   const updateLiveStatusLine = () => {
@@ -145,7 +237,7 @@ function bootstrap(): void {
     }
     liveStatusEl.classList.toggle('is-error', latestStatus.state === 'error');
     liveStatusEl.textContent =
-      (latestStatus.state === 'idle' ? 'Camera: Đã tắt' : `Camera: ${latestStatus.message}`) +
+      (latestStatus.state === 'idle' ? 'Camera: Đã tắt | Số tay: 0' : `Camera: ${latestStatus.message}`) +
       (recordNote ? ` | ${recordNote}` : '');
     holdFillEl.style.width = '0%';
   };
@@ -188,9 +280,9 @@ function bootstrap(): void {
       const isLoading = status.state === 'loading';
 
       cameraWidget.classList.toggle('is-hidden', !isRunning);
-      cameraToggleBtn.disabled = isLoading;
-      cameraToggleBtn.classList.toggle('is-active', isRunning);
-      cameraToggleBtn.textContent = isLoading ? 'Đang mở...' : isRunning ? 'Tắt Cam' : 'Bật Cam';
+      cameraBtn.disabled = isLoading;
+      cameraBtn.classList.toggle('is-on', isRunning);
+      cameraBtnText.textContent = isLoading ? 'Đang mở camera...' : isRunning ? 'Tắt camera' : 'Bật camera';
 
       if (!isRunning) {
         gestureController.reset();
@@ -202,7 +294,7 @@ function bootstrap(): void {
     },
   });
 
-  cameraToggleBtn.addEventListener('click', () => {
+  cameraBtn.addEventListener('click', () => {
     if (handTracker.isRunning()) {
       handTracker.stop();
     } else {
@@ -210,14 +302,29 @@ function bootstrap(): void {
     }
   });
 
-  musicToggleBtn.addEventListener('click', () => {
-    void audioController.toggle().then((isPlaying) => {
-      musicToggleBtn.classList.toggle('is-active', isPlaying);
-      musicToggleBtn.textContent = isPlaying ? 'Tắt nhạc' : 'Bật nhạc';
-    });
+  panel.setSound(false);
+  panel.soundBtn.addEventListener('click', () => {
+    void audioController.toggle().then((on) => panel.setSound(on));
   });
 
-  void handTracker.start();
+  byId('btn-replay').addEventListener('click', () => stateMachine.reset());
+
+  // Camera and AudioContext start only from this click (browser autoplay policy).
+  const intro = byId('intro');
+  const startBtn = byId<HTMLButtonElement>('btn-start');
+  startBtn.focus();
+  startBtn.addEventListener(
+    'click',
+    () => {
+      void audioController.start().then(() => panel.setSound(audioController.isPlaying()));
+      void handTracker.start();
+      intro.classList.add('is-leaving');
+      window.setTimeout(() => {
+        intro.hidden = true;
+      }, 500);
+    },
+    { once: true }
+  );
 
   let lastTime = performance.now();
   let fps = 60;

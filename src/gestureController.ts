@@ -23,7 +23,8 @@ import {
   Point2D,
 } from './gestureRecognizer';
 import { CircleTracker, OscillationTracker } from './motionTrackers';
-import { LAST_SEQUENTIAL_STATE, STATES_META, StateId } from './types';
+import { STEP_GUIDE, StepWithGesture } from './gestureGuide';
+import { LAST_SEQUENTIAL_STATE, StateId } from './types';
 
 export type ExtraGesture = 'heart' | 'victory' | 'sprinkle' | 'spin';
 
@@ -206,7 +207,7 @@ export class GestureController {
 
   private updateStep(hands: readonly Hand[], t: number, to: StateId, out: ControllerOutput): void {
     const cfg = this.cfg;
-    out.pending = STATES_META[to].gesture;
+    out.pending = STEP_GUIDE[to as StepWithGesture].name;
     out.metrics['Số tay'] = String(hands.length);
 
     switch (to) {

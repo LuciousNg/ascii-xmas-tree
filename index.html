@@ -3,18 +3,116 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D ASCII Christmas Tree</title>
+    <title>Cây thông Noel ký tự</title>
   </head>
   <body>
     <canvas id="scene"></canvas>
-    <div id="hud"></div>
-    <div id="camera-widget" class="camera-widget is-hidden">
-      <div class="camera-stage">
-        <video id="webcam" playsinline muted></video>
-        <canvas id="hand-overlay"></canvas>
+
+    <aside id="side-tab" class="side-tab is-open" aria-label="Bảng chức năng">
+      <div class="side-tab-panel">
+        <div class="tab-kicker">Cây thông ký tự</div>
+
+        <section class="tab-step">
+          <div class="tab-label">Bước vừa xong</div>
+          <div class="tab-done" id="tab-done"></div>
+
+          <div class="tab-label">Cử chỉ tiếp theo</div>
+          <div class="tab-next-name" id="tab-next-name"></div>
+          <dl class="tab-next" id="tab-next-detail">
+            <dt>Cách làm</dt>
+            <dd id="tab-next-how"></dd>
+            <dt>Mục đích</dt>
+            <dd id="tab-next-purpose"></dd>
+          </dl>
+          <p class="tab-note" id="tab-note"></p>
+          <div class="hold-track" aria-hidden="true"><div class="hold-fill" id="hold-fill"></div></div>
+        </section>
+
+        <div class="tab-actions">
+          <button type="button" class="icon-btn" id="btn-sound" aria-pressed="false">
+            <span class="icon-slot" data-icon="sound-off"></span><span class="icon-label">Âm thanh</span>
+          </button>
+          <button type="button" class="icon-btn" id="btn-list" aria-haspopup="dialog">
+            <span class="icon-slot" data-icon="list"></span><span class="icon-label">Danh sách</span>
+          </button>
+          <button type="button" class="icon-btn" id="btn-theme">
+            <span class="icon-slot" data-icon="theme"></span><span class="icon-label">Màu cây</span>
+          </button>
+        </div>
+
+        <button type="button" class="wide-btn" id="btn-camera">
+          <span class="icon-slot" data-icon="camera"></span><span class="btn-text" id="btn-camera-text">Bật camera</span>
+        </button>
+
+        <div class="tab-status" id="tab-status">Camera: Chưa bật</div>
       </div>
-      <div class="camera-caption">Hand Tracking</div>
+
+      <button type="button" class="tab-toggle" id="tab-toggle" aria-expanded="true" aria-controls="side-tab" title="Thu gọn bảng">
+        <span class="icon-slot" data-icon="chevron"></span>
+      </button>
+    </aside>
+
+    <button type="button" class="replay-btn" id="btn-replay" title="Quay về màn hình đầu">
+      <span class="icon-slot" data-icon="replay"></span><span>Chơi lại</span>
+    </button>
+
+    <div id="camera-widget" class="camera-widget is-hidden">
+      <div class="camera-frame">
+        <div class="camera-stage">
+          <video id="webcam" playsinline muted></video>
+          <canvas id="hand-overlay"></canvas>
+        </div>
+        <div class="camera-caption"><span class="live-dot" aria-hidden="true"></span>Camera của bạn</div>
+      </div>
     </div>
+
+    <footer class="credit">
+      Làm bởi
+      <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">Lucious</a>
+      (Nguyễn Phúc Bình) bằng ký tự và ánh sáng
+    </footer>
+
+    <div id="gesture-list" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="gesture-list-title">
+      <div class="modal-card">
+        <header class="modal-header">
+          <h2 id="gesture-list-title">Danh sách cử chỉ</h2>
+          <button type="button" class="modal-close" id="gesture-list-close" title="Đóng">
+            <span class="icon-slot" data-icon="close"></span>
+          </button>
+        </header>
+
+        <div class="modal-section-title">Làm lần lượt</div>
+        <ol class="guide-grid" id="guide-steps"></ol>
+
+        <div class="modal-section-title">Cử chỉ thêm <span class="modal-section-note" id="guide-extras-note"></span></div>
+        <ul class="guide-grid" id="guide-extras"></ul>
+
+        <section class="author">
+          <div class="author-name">Lucious (Nguyễn Phúc Bình)</div>
+          <p>
+            Người làm trang này. Cây thông vẽ bằng ký tự phát sáng, điều khiển bằng cử chỉ tay, chạy hoàn toàn trên
+            trình duyệt.
+          </p>
+          <div class="author-links">
+            <a href="https://github.com/LuciousNg" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="https://www.facebook.com/ngw.phbinhh/" target="_blank" rel="noopener noreferrer">Facebook</a>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="intro" class="intro">
+      <div class="intro-card">
+        <h1>Cây thông Noel ký tự</h1>
+        <p>
+          Đứng trước camera và dùng cử chỉ tay để dựng cây thông từng bước. Hình ảnh camera chỉ được xử lý trên máy
+          của bạn, không gửi đi đâu.
+        </p>
+        <button type="button" class="start-btn" id="btn-start">Bắt đầu</button>
+        <p class="intro-hint">Bấm Bắt đầu để bật camera và âm thanh.</p>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

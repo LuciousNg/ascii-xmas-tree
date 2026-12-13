@@ -2,7 +2,7 @@
 
 Cây thông Noel 3D vẽ bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam. Chạy hoàn toàn trên trình duyệt, hình ảnh camera không được gửi đi đâu.
 
-Trạng thái: đang phát triển. Code hiện tại chạy theo kịch bản cũ, đang được chuyển sang thiết kế mới.
+Trạng thái: đang phát triển. Nhận diện cử chỉ và giao diện đã theo thiết kế mới; cảnh vẽ và âm thanh còn là bản tạm.
 
 ## Thiết kế mục tiêu
 
@@ -12,10 +12,10 @@ Làm theo thứ tự:
 |---|---|---|
 | 1 | Xòe 1 bàn tay | Giọt nước rơi, mầm cây mọc |
 | 2 | Một tay xòe, tay kia xoay ngón trỏ | Mầm lớn thành cây thông |
-| 3 | Chụm ngón cái và trỏ, hoặc ký hiệu "thích" | Ngôi sao trên đỉnh |
+| 3 | Chụm ngón cái và ngón trỏ | Ngôi sao trên đỉnh |
 | 4 | Giơ một ngón trỏ và xoay đủ một vòng (chỉ giơ thì không tính) | Dây đèn quấn quanh cây |
 | 5 | Xòe cả 2 bàn tay, không chồng lên nhau, cao thấp tùy ý | Hộp quà |
-| 6 | Giơ ngón trỏ và ngón út (hình sừng) | Cực quang |
+| 6 | Một tay giơ ngón trỏ và ngón út, ngón giữa và áp út co (hình sừng) | Cực quang |
 | 7 | Hai tay tạo hình trái tim | Một bất ngờ trên bầu trời |
 
 Sau bước 6, dùng theo thứ tự bất kỳ:
@@ -33,9 +33,15 @@ npm install
 npm run dev
 ```
 
-Mở địa chỉ Vite in ra (thường là `http://localhost:5173`) và cho phép dùng camera.
+Mở địa chỉ Vite in ra (thường là `http://localhost:5173`), bấm Bắt đầu rồi cho phép dùng camera. Camera và âm thanh chỉ bật sau khi bấm Bắt đầu.
 
-Kiểm tra kiểu và đóng gói: `npm run build`.
+Kiểm tra kiểu và đóng gói: `npm run build`. Chạy test: `npm test`.
+
+## Giao diện
+
+- Tab bên trái (nút ở mép để thu gọn): bước vừa xong, cử chỉ cần làm tiếp theo, nút Âm thanh, Danh sách cử chỉ, Đổi màu cây (dùng được từ bước 2), nút Bật/Tắt camera và dòng trạng thái.
+- Nút Chơi lại ở góc trên bên phải. Camera lật gương ở góc dưới bên phải.
+- Phím tắt: D bật bảng debug, R chơi lại, 0-7 nhảy bước (chỉ khi bật debug), L ghi 3 giây tọa độ tay ra file JSON.
 
 ## Công nghệ
 
