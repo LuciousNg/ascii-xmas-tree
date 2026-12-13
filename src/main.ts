@@ -1,7 +1,6 @@
-import '@fontsource/space-grotesk/500.css';
+import '@fontsource/geist/400.css';
+import '@fontsource/geist/500.css';
 import '@fontsource/jetbrains-mono/400.css';
-import '@fontsource/be-vietnam-pro/400.css';
-import '@fontsource/be-vietnam-pro/500.css';
 import { AsciiRenderer } from './asciiRenderer';
 import { AudioController } from './audio/audioController';
 import { DebugPanel } from './debugPanel';
@@ -181,7 +180,8 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     const view = buildPanelView(state, stateMachine.getTheme());
     doneEl.textContent = view.done;
     stepCountEl.textContent = `${state}/${FINAL_STATE}`;
-    stepFillEl.style.transform = `scaleX(${state / FINAL_STATE})`;
+    // The track lights one heat band per step (style.css); the fill reveals them from the left.
+    stepFillEl.style.setProperty('--reached', String(state / FINAL_STATE));
     stepSlotEl.setAttribute('aria-valuenow', String(state));
     nextNameEl.textContent = view.next ? view.next.name : 'All steps done';
     nextHowEl.textContent = view.next?.how ?? '';

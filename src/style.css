@@ -1,4 +1,10 @@
-/* Kính băng: a dark glass HUD laid over the tree. Tokens in tokens.css, resets in base.css. */
+/* Hallmark · shape: app screen · genre: atmospheric · theme: Kiln (deal 1/3, seed webcam-toy-where-hand-2319·05a22752·2026-12-13·r0) · redesign: full
+ * nav: kept, the side tab and replay · signature: the seven-step track, lit one heat band per step from oxblood to white heat, under the step count set in Boska · states: idle, loading, running, error, no camera (keyboard), done · kiln: ember
+ * axes: dark/high-contrast-serif/warm · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V5 · weakest: E, the panels sit on a blue night they do not share; kept them opaque warm wells so they read as the one warm thing rather than tinting them toward the sky */
+/* Hallmark · waive 28b · index.html #webcam is a getUserMedia stream, hidden until the camera runs · a live camera has no frame to poster */
+/* Hallmark · answered F7 · .slot is a meter and .tab-handle a button: pills by role */
+/* Hallmark · answered heat · the theme keeps the ramp for temperature; here it measures how far the tree is built, the scene's one climbing quantity */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -31,27 +37,26 @@ body {
   white-space: nowrap;
 }
 
-.num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+.figure {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--tracking-figure);
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* One glass surface, shared by every floating part. */
+/* Smoked wells: one surface for every part that floats over the scene. Opaque, never blurred. */
 .side-tab-panel,
 .tab-handle,
 .replay-btn,
 .camera-widget,
-.credit,
 .modal-card,
 .debug-panel {
-  border: var(--rule-hair) solid var(--glass-line);
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--edge-light), var(--shadow-float);
+  border: var(--rule-hair) solid var(--color-rule);
+  background: var(--well);
+  color: var(--color-ink);
 }
 
-/* ---------- Controls ---------- */
+/* ---------- Controls: pills ---------- */
 
 .btn {
   position: relative;
@@ -59,33 +64,31 @@ body {
   align-items: center;
   justify-content: center;
   gap: var(--space-xs);
-  min-height: var(--target);
+  min-height: var(--control);
   padding: 0 var(--space-md);
-  border: var(--rule-hair) solid var(--glass-line);
-  border-radius: var(--radius-control);
-  background: var(--glass-fill);
-  box-shadow: var(--edge-light), var(--shadow-control);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--rule-hair) var(--color-rule-strong);
   color: var(--color-ink);
   font: 500 var(--text-sm) / 1 var(--font-body);
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--dur-micro) var(--ease-out),
-    border-color var(--dur-micro) var(--ease-out),
-    color var(--dur-micro) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out),
     box-shadow var(--dur-short) var(--ease-out),
     transform var(--dur-micro) var(--ease-out),
     opacity var(--dur-short) var(--ease-out);
 }
 
 .btn .icon-slot {
-  color: var(--color-muted);
-  transition: color var(--dur-micro) var(--ease-out);
+  color: var(--color-ink-2);
+  transition: color var(--dur-short) var(--ease-out);
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--glass-line-strong);
-  background: var(--glass-fill-hover);
+  background: var(--well-raised);
 }
 
 .btn:hover:not(:disabled) .icon-slot {
@@ -103,37 +106,44 @@ body {
 }
 
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
-/* A switched-on control: tinted, edged and lit in the accent. */
+/* Switched on (sound playing, camera running): an ember fill, the letters in its dark ink. */
 .btn.is-on,
 .btn[aria-pressed='true'] {
-  border-color: var(--color-accent-line);
-  background: var(--color-accent-dim);
-  box-shadow: var(--edge-light), inset 0 0 12px oklch(86% 0.1 215 / 0.16);
+  background: var(--color-accent);
+  box-shadow: none;
+  color: var(--color-accent-ink);
 }
 
 .btn.is-on .icon-slot,
 .btn[aria-pressed='true'] .icon-slot {
-  color: var(--color-accent);
-}
-
-.btn-primary {
-  border-color: transparent;
-  background: var(--color-accent);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.45), var(--glow-accent);
   color: var(--color-accent-ink);
 }
 
+.btn.is-on:hover:not(:disabled),
+.btn[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-focus);
+}
+
+.btn-primary {
+  min-height: 50px;
+  padding: 0 var(--space-lg);
+  background: var(--color-accent);
+  box-shadow: none;
+  color: var(--color-accent-ink);
+  font-size: var(--text-md);
+}
+
 .btn-primary:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--color-ink);
+  background: var(--color-focus);
 }
 
 .btn-icon {
   width: var(--target);
+  min-height: var(--target);
   padding: 0;
 }
 
@@ -144,7 +154,7 @@ body {
   top: var(--inset-top);
   left: var(--inset-left);
   z-index: var(--z-raised);
-  width: 16rem;
+  width: var(--tab-w);
   transition:
     transform var(--dur-short) var(--ease-out),
     opacity var(--dur-short) var(--ease-out);
@@ -160,80 +170,115 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-well);
 }
 
 .tab-section {
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-md);
 }
 
 .tab-section + .tab-section {
-  border-top: var(--rule-hair) solid var(--glass-line);
+  border-top: var(--rule-hair) solid var(--color-rule);
 }
 
-.tab-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+/* The step count, set as the figure the whole tab is about. */
+.tab-progress-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-sm);
 }
 
-#tab-step-count {
-  color: var(--color-ink-2);
+.tab-count {
+  font-size: var(--text-figure);
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 0.9;
+  color: var(--color-ink);
+}
+
+.tab-progress-text {
+  display: grid;
+  min-width: 0;
 }
 
 .tab-done {
-  margin-top: var(--space-2xs);
-  font: 500 var(--text-md) / 1.25 var(--font-display);
-  letter-spacing: -0.01em;
+  overflow: hidden;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Progress tracks. The step track is cut into seven cells, one per step;
-   main.ts only scales the fill, the mask draws the cells. */
+/* Seven cells, one per step. Each cell is its own band of the heat ramp, oxblood at step 1 to
+   white heat at step 7; an opaque cover slides right to reveal the steps reached. main.ts sets
+   --reached (0 to 1). */
 .slot {
-  height: 5px;
-  margin-top: var(--space-xs);
+  height: 6px;
+  margin-top: var(--space-md);
   overflow: clip;
-  border-radius: var(--radius-chip);
-  background: var(--glass-track);
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
-  mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
+  border-radius: var(--radius-pill);
+  -webkit-mask: repeating-linear-gradient(90deg, var(--color-ink) 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
+  mask: repeating-linear-gradient(90deg, var(--color-ink) 0 calc(100% / 7 - 3px), transparent 0 calc(100% / 7));
 }
 
 .slot-fill {
+  position: relative;
   height: 100%;
-  background: var(--color-accent);
-  transform: scaleX(0);
-  transform-origin: left center;
+  overflow: clip;
+  background: linear-gradient(
+    90deg,
+    var(--heat-2) 0 calc(100% / 7),
+    var(--heat-3) 0 calc(200% / 7),
+    var(--heat-3h) 0 calc(300% / 7),
+    var(--heat-4) 0 calc(400% / 7),
+    var(--heat-4h) 0 calc(500% / 7),
+    var(--heat-5) 0 calc(600% / 7),
+    var(--heat-6) 0
+  );
+}
+
+.slot-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--well-raised);
+  transform: translateX(calc(var(--reached, 0) * 100%));
   transition: transform var(--dur-long) var(--ease-in-out);
 }
 
-/* The hold meter: one thin continuous line that fills while a gesture is held
-   (main.ts eases it every frame). */
+/* The hold meter: a hairline that fills with ember while a gesture is held (main.ts eases it
+   every frame). */
 .slot-hold {
-  height: 3px;
+  height: 2px;
   margin-top: var(--space-md);
-  border-radius: var(--radius-pill);
+  background: var(--track);
   -webkit-mask: none;
   mask: none;
 }
 
 .slot-hold .slot-fill {
-  border-radius: inherit;
-  box-shadow: var(--glow-accent);
-  transition: none;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.slot-hold .slot-fill::after {
+  content: none;
 }
 
 .tab-next-name {
   margin-top: var(--space-2xs);
-  font: 500 var(--text-md) / 1.25 var(--font-display);
-  letter-spacing: -0.01em;
-  color: var(--color-accent);
+  overflow: hidden;
+  font: var(--display-weight) var(--text-xl) / 1.35 var(--font-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tab-next-how {
-  margin-top: var(--space-2xs);
+  margin-top: var(--space-xs);
   color: var(--color-ink-2);
   font-size: var(--text-sm);
   line-height: 1.45;
@@ -242,7 +287,7 @@ body {
 .tab-note {
   margin-top: var(--space-xs);
   white-space: nowrap;
-  font-size: 0.8125rem;
+  font-size: var(--text-xs);
   color: var(--color-muted);
 }
 
@@ -253,35 +298,37 @@ body {
 .tab-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding-inline: var(--space-xs);
+  gap: var(--space-xs);
+  padding: var(--space-sm);
 }
 
 .tab-actions .btn {
   min-width: 0;
   overflow: hidden;
   justify-content: flex-start;
-  gap: 5px;
-  min-height: 36px;
-  padding: 0 7px;
-  font-size: 0.8125rem;
+  padding: 0 var(--space-sm);
+}
+
+/* Button labels change with the camera state; they never push the button wider. */
+.tab-actions .btn > span:last-child {
+  min-width: 0;
+  padding-block: 0.25em;
+  overflow: hidden;
+  line-height: 1.25;
+  text-overflow: ellipsis;
 }
 
 .tab-status {
   display: grid;
-  gap: var(--space-3xs);
+  gap: var(--space-2xs);
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .status-row {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
+  grid-template-columns: 4.75rem minmax(0, 1fr);
   gap: var(--space-xs);
-}
-
-.status-row[hidden] {
-  display: none;
 }
 
 .tab-status dt {
@@ -314,13 +361,8 @@ body {
   color: var(--color-live);
 }
 
-/* JetBrains Mono's dotted zero reads as a theta at this size; the hand count stays in the text face. */
-#status-hands {
-  font-family: var(--font-body);
-}
-
 .tab-status.has-hands #status-hands {
-  color: var(--color-accent);
+  color: var(--color-ink);
 }
 
 .tab-status.is-error #status-camera {
@@ -329,7 +371,7 @@ body {
 
 .tab-handle {
   position: absolute;
-  top: var(--space-lg);
+  top: var(--space-md);
   left: calc(100% + var(--space-2xs));
   width: 28px;
   height: var(--target);
@@ -337,12 +379,12 @@ body {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   color: var(--color-ink-2);
   cursor: pointer;
   transition:
-    color var(--dur-micro) var(--ease-out),
-    border-color var(--dur-micro) var(--ease-out);
+    color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
 }
 
 /* The visible notch is narrow; the hit area reaches a full target. */
@@ -353,12 +395,12 @@ body {
 }
 
 .tab-handle:hover {
-  border-color: var(--glass-line-strong);
+  background: var(--well-raised);
   color: var(--color-ink);
 }
 
-.tab-handle:active {
-  color: var(--color-accent);
+.tab-handle:active .icon-slot {
+  transform: scale(0.9);
 }
 
 .tab-handle:focus-visible {
@@ -382,18 +424,16 @@ body {
   top: var(--inset-top);
   right: var(--inset-right);
   z-index: var(--z-raised);
-}
-
-.replay-btn {
-  background: var(--glass);
-  box-shadow: var(--edge-light), var(--shadow-float);
+  min-height: var(--target);
+  background: var(--well);
+  box-shadow: none;
 }
 
 .replay-btn:hover:not(:disabled) {
-  background: var(--glass-strong);
+  background: var(--well-raised);
 }
 
-/* ---------- Camera: a glass frame with viewfinder corners ---------- */
+/* ---------- Camera: the mirror, framed like a well ---------- */
 
 .camera-widget {
   position: fixed;
@@ -403,7 +443,7 @@ body {
   width: var(--camera-w);
   height: var(--camera-h);
   overflow: clip;
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-well);
   transition: opacity var(--dur-short) var(--ease-out);
 }
 
@@ -422,36 +462,18 @@ body {
   transform: scaleX(-1);
 }
 
-.camera-widget::after {
-  --corner: oklch(100% 0 0 / 0.6);
-  content: '';
-  position: absolute;
-  inset: var(--space-xs);
-  z-index: 1;
-  pointer-events: none;
-  background:
-    linear-gradient(var(--corner), var(--corner)) top left / 14px 2px,
-    linear-gradient(var(--corner), var(--corner)) top left / 2px 14px,
-    linear-gradient(var(--corner), var(--corner)) top right / 14px 2px,
-    linear-gradient(var(--corner), var(--corner)) top right / 2px 14px,
-    linear-gradient(var(--corner), var(--corner)) bottom right / 14px 2px,
-    linear-gradient(var(--corner), var(--corner)) bottom right / 2px 14px;
-  background-repeat: no-repeat;
-}
-
-/* A near-solid plate, so the label reads on any camera picture. */
+/* A solid plate, so the label reads on any camera picture. */
 .camera-label {
   position: absolute;
   left: var(--space-xs);
   bottom: var(--space-xs);
   z-index: 2;
   padding: var(--space-3xs) var(--space-xs);
-  border: var(--rule-hair) solid var(--glass-line);
-  border-radius: var(--radius-chip);
-  background: var(--glass-strong);
+  border-radius: var(--radius-inner);
+  background: var(--color-paper);
   font-size: var(--text-xs);
   font-weight: 500;
-  color: var(--color-ink);
+  color: var(--color-ink-2);
 }
 
 /* ---------- Footer credit ---------- */
@@ -463,8 +485,8 @@ body {
   z-index: var(--z-base);
   transform: translateX(-50%);
   padding: var(--space-3xs) var(--space-sm);
-  border-radius: var(--radius-pill);
-  box-shadow: none;
+  border-radius: var(--radius-inner);
+  background: var(--scrim-strong);
   white-space: nowrap;
   font-size: var(--text-xs);
   color: var(--color-muted);
@@ -477,10 +499,9 @@ body {
 
 .credit a:hover {
   text-decoration: underline;
-  text-decoration-color: var(--color-accent);
 }
 
-/* ---------- While the intro is shown: the night, the intro, the credit ---------- */
+/* ---------- While the intro is shown ---------- */
 
 body.is-intro .side-tab,
 body.is-intro .replay-btn,
@@ -499,29 +520,27 @@ body.is-intro .camera-widget {
   align-items: center;
   justify-content: center;
   padding: var(--space-md);
-  background: var(--color-scrim);
-}
-
-.modal[hidden] {
-  display: none;
+  background: var(--scrim-strong);
 }
 
 .modal-card {
-  width: min(56rem, 100%);
+  width: min(58rem, 100%);
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding: var(--space-md) var(--space-md) var(--space-2xs);
-  border-radius: var(--radius-panel);
-  background: var(--glass-strong);
+  padding: var(--space-lg) var(--space-lg) var(--space-xs);
+  border-radius: var(--radius-well);
+  background: var(--color-paper);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink);
   animation: modal-in var(--dur-short) var(--ease-out);
 }
 
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.985);
+    transform: translateY(6px);
   }
 }
 
@@ -540,36 +559,34 @@ body.is-intro .camera-widget {
 
 .modal-header h2 {
   max-width: none;
-  font-size: var(--text-xl);
+  font-size: var(--text-3xl);
+  line-height: 1;
 }
 
 .modal-sub {
-  margin-top: var(--space-3xs);
+  margin-top: var(--space-xs);
   font-size: var(--text-sm);
   color: var(--color-muted);
   white-space: nowrap;
 }
 
 .modal-label {
-  margin-top: var(--space-sm);
-  padding-bottom: 6px;
-  font-size: var(--text-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin-top: var(--space-lg);
+  padding-bottom: var(--space-xs);
+  color: var(--color-ink-2);
 }
 
 .label-note {
   margin-left: var(--space-sm);
   font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
+  color: var(--color-muted);
 }
 
-/* Cards: two columns of steps, three of extras; one column on narrow windows. */
+/* Rows, not cards: two columns of steps, three of extras, a hairline above each row. */
 .guide-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  column-gap: var(--space-xl);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -577,6 +594,7 @@ body.is-intro .camera-widget {
 
 .guide-grid-extras {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--space-lg);
 }
 
 /* The last step on its own row spans both columns instead of leaving a hole beside it. */
@@ -597,32 +615,28 @@ body.is-intro .camera-widget {
 
 .guide-card {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-columns: 28px minmax(0, 1fr);
   gap: var(--space-sm);
   align-items: start;
-  padding: 6px var(--space-sm);
-  border: var(--rule-hair) solid var(--glass-line);
-  border-radius: var(--radius-control);
-  background: var(--glass-fill);
-  transition:
-    border-color var(--dur-micro) var(--ease-out),
-    background-color var(--dur-micro) var(--ease-out);
+  padding: var(--space-sm) 0;
+  border-top: var(--rule-hair) solid var(--color-rule);
+  transition: opacity var(--dur-short) var(--ease-out);
 }
 
 .guide-num {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-pill);
-  background: oklch(100% 0 0 / 0.07);
-  font-size: var(--text-xs);
-  color: var(--color-ink-2);
+  font: var(--display-weight) var(--text-lg) / 1 var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--color-muted);
 }
 
 .guide-body {
   display: grid;
-  gap: 2px;
+  gap: var(--space-3xs);
   min-width: 0;
 }
 
@@ -640,7 +654,7 @@ body.is-intro .camera-widget {
 
 .guide-how {
   font-size: var(--text-sm);
-  line-height: 1.35;
+  line-height: 1.4;
   text-wrap: pretty;
   color: var(--color-ink-2);
 }
@@ -648,30 +662,22 @@ body.is-intro .camera-widget {
 .guide-purpose {
   margin-left: auto;
   font-size: var(--text-xs);
-  color: oklch(82% 0.05 215);
+  color: var(--color-muted);
 }
 
 .guide-card[data-state='done'] .guide-num {
-  background: var(--color-accent-dim);
-  color: var(--color-accent);
-}
-
-.guide-card[data-state='done'] .guide-name {
   color: var(--color-ink-2);
 }
 
-.guide-card[data-state='current'] {
-  border-color: var(--color-accent-line);
-  background: linear-gradient(160deg, oklch(86% 0.1 215 / 0.12), transparent 70%), var(--glass-fill);
+.guide-card[data-state='done'] .guide-name,
+.guide-card[data-state='done'] .guide-how {
+  color: var(--color-muted);
 }
 
+/* The step to do now: its number in an ember disc. */
 .guide-card[data-state='current'] .guide-num {
   background: var(--color-accent);
   color: var(--color-accent-ink);
-}
-
-.guide-card[data-state='current'] .guide-name {
-  color: var(--color-accent);
 }
 
 .guide-card[data-state='locked'] {
@@ -679,33 +685,24 @@ body.is-intro .camera-widget {
 }
 
 .guide-card[data-state='open'] .guide-num {
-  color: var(--color-live);
+  color: var(--color-ink);
 }
 
 .author {
   display: flex;
   align-items: center;
   gap: var(--space-md);
-  margin-top: var(--space-sm);
-  padding: var(--space-xs) 0;
-  border-top: var(--rule-hair) solid var(--glass-line);
+  margin-top: var(--space-md);
+  padding: var(--space-sm) 0;
+  border-top: var(--rule-hair) solid var(--color-rule);
   font-size: var(--text-sm);
   color: var(--color-muted);
   white-space: nowrap;
 }
 
-.author-name {
-  font-weight: 500;
-}
-
 .author-name a {
   color: var(--color-ink);
   text-decoration: none;
-}
-
-.author-name a:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--color-accent);
 }
 
 .author-links {
@@ -719,24 +716,20 @@ body.is-intro .camera-widget {
   text-decoration: none;
 }
 
-.author-links a:hover {
+.author a:hover {
   text-decoration: underline;
-  text-decoration-color: var(--color-accent);
 }
 
-/* ---------- Intro: type on the night, above the seed of the tree ---------- */
+/* ---------- Intro: the title set large on the left, the night and the seed of the tree beside it ---------- */
 
 .intro {
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-md);
-  padding: 16vh var(--space-lg) 0;
-  background: linear-gradient(var(--color-scrim), transparent 60%);
-  text-align: center;
+  align-items: flex-end;
+  padding: var(--space-xl) var(--gutter) clamp(var(--space-xl), 16vh, var(--space-4xl));
+  background: linear-gradient(90deg, var(--scrim-strong), var(--scrim-soft) 60%);
   transition: opacity var(--dur-long) var(--ease-in-out);
 }
 
@@ -745,52 +738,65 @@ body.is-intro .camera-widget {
   pointer-events: none;
 }
 
-.intro[hidden] {
-  display: none;
+.intro-block {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-lg);
+  max-width: 34rem;
 }
 
 .intro h1 {
   max-width: none;
   font-size: var(--text-intro);
-  text-shadow: 0 0 32px oklch(86% 0.1 215 / 0.25);
+  line-height: 0.96;
 }
 
-.intro p {
-  color: var(--color-muted);
+.intro-line {
+  display: block;
   white-space: nowrap;
 }
 
+.intro-lede {
+  max-width: 34ch;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  color: var(--color-ink-2);
+}
+
+.btn-start {
+  min-width: 9rem;
+}
+
 .intro-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  justify-items: start;
   gap: var(--space-sm);
-  max-width: min(36rem, 100%);
-  margin-top: var(--space-sm);
+  padding-top: var(--space-lg);
+  border-top: var(--rule-hair) solid var(--color-rule);
 }
 
-.intro .intro-error-text {
+.intro-error-text {
+  max-width: 44ch;
+  font-weight: 500;
   color: var(--color-ink);
-  white-space: normal;
 }
 
-.intro .intro-error-keys {
-  white-space: normal;
+.intro-error-keys {
+  max-width: 44ch;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
 }
 
 .intro-error-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: var(--space-sm);
   margin-top: var(--space-xs);
 }
 
-.btn-start {
-  min-height: 52px;
-  margin-top: var(--space-sm);
-  padding: 0 var(--space-xl);
-  border-radius: var(--radius-panel);
+.intro-error-actions .btn {
+  min-height: 50px;
+  padding: 0 var(--space-lg);
   font-size: var(--text-md);
 }
 
@@ -805,8 +811,7 @@ body.is-intro .camera-widget {
   max-height: calc(100vh - 300px);
   overflow-y: auto;
   padding: var(--space-xs) var(--space-md);
-  border-radius: var(--radius-control);
-  background: var(--glass-strong);
+  border-radius: var(--radius-inner);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--color-ink);
@@ -818,7 +823,6 @@ body.is-intro .camera-widget {
 
 .debug-title {
   margin-bottom: var(--space-xs);
-  color: var(--color-accent);
   font-weight: 500;
 }
 
@@ -843,9 +847,9 @@ body.is-intro .camera-widget {
 .debug-config input {
   width: 80px;
   padding: 0 var(--space-2xs);
-  border: var(--rule-hair) solid var(--glass-line);
-  border-radius: var(--radius-chip);
-  background: var(--glass-fill);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-inner);
+  background: var(--color-paper);
   color: var(--color-ink);
   font: inherit;
 }
@@ -857,8 +861,8 @@ body.is-intro .camera-widget {
 
 /* ---------- Narrower windows ---------- */
 
-/* Tablet and phone landscape: the credit moves left so it clears the camera,
-   and the gesture list puts what each gesture does under how to do it. */
+/* Tablet and phone landscape: the credit moves left so it clears the camera, and the gesture
+   list stacks into one column. */
 @media (max-width: 60rem) {
   .credit {
     left: var(--inset-left);
@@ -877,23 +881,53 @@ body.is-intro .camera-widget {
   }
 }
 
-/* Phone landscape: a smaller camera and a lower, smaller intro. */
+/* Short windows: the gesture list tightens so it fits without scrolling. */
+@media (max-height: 45rem) {
+  .modal-card {
+    padding-top: var(--space-md);
+  }
+
+  .modal-header h2 {
+    font-size: var(--text-2xl);
+  }
+
+  .modal-sub {
+    margin-top: var(--space-2xs);
+  }
+
+  .modal-label {
+    margin-top: var(--space-sm);
+    padding-bottom: var(--space-2xs);
+  }
+
+  .guide-card {
+    padding-block: var(--space-xs);
+  }
+
+  .author {
+    margin-top: var(--space-xs);
+    padding-block: var(--space-xs);
+  }
+}
+
+/* Phone landscape: a smaller camera and a smaller intro. */
 @media (max-height: 30rem) {
   :root {
     --camera-w: 160px;
     --camera-h: 120px;
+    --text-intro: 2.5rem;
   }
 
   .intro {
-    gap: var(--space-xs);
-    padding-top: 5vh;
+    padding-block: var(--space-lg);
   }
 
-  .intro h1 {
-    font-size: var(--text-2xl);
+  .intro-block {
+    gap: var(--space-sm);
   }
 
-  .btn-start {
+  .btn-primary,
+  .intro-error-actions .btn {
     min-height: var(--target);
   }
 }
@@ -904,20 +938,16 @@ body.is-intro .camera-widget {
     --edge: var(--space-sm);
     --camera-w: 128px;
     --camera-h: 96px;
+    --text-intro: clamp(2.5rem, 13vw, 3.5rem);
   }
 
   /* Leaves room on the right for the replay button beside the tab handle. */
   .side-tab {
-    width: min(16rem, 100vw - var(--inset-left) - var(--inset-right) - var(--target) - 44px);
-  }
-
-  .tab-section {
-    padding-inline: var(--space-md);
+    width: min(var(--tab-w), 100% - var(--inset-left) - var(--inset-right) - var(--target) - 44px);
   }
 
   .tab-actions {
     grid-template-columns: minmax(0, 1fr);
-    padding-inline: var(--space-sm);
   }
 
   .tab-actions .btn {
@@ -938,6 +968,11 @@ body.is-intro .camera-widget {
     white-space: nowrap;
   }
 
+  .intro {
+    padding-inline: var(--space-lg);
+    background: linear-gradient(0deg, var(--scrim-strong), var(--scrim-soft) 70%);
+  }
+
   .modal {
     padding: var(--edge);
   }
@@ -946,17 +981,8 @@ body.is-intro .camera-widget {
     padding-inline: var(--space-md);
   }
 
-  .guide-grid,
-  .guide-grid-extras {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .modal-sub {
     white-space: normal;
-  }
-
-  .guide-how {
-    text-wrap: pretty;
   }
 
   .guide-head {
@@ -986,23 +1012,4 @@ body.is-intro .camera-widget {
   .author-links {
     margin-left: 0;
   }
-
-  .intro h1 {
-    font-size: clamp(2rem, 9vw, 3.5rem);
-  }
-
-  .intro p {
-    max-width: 30ch;
-    white-space: normal;
-    text-wrap: balance;
-  }
-}
-
-/* Button labels change with the camera state; they never push the button wider. */
-.tab-actions .btn > span:last-child {
-  min-width: 0;
-  padding-block: 0.25em;
-  overflow: hidden;
-  line-height: 1.25;
-  text-overflow: ellipsis;
 }
