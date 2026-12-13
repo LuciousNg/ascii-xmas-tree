@@ -1,4 +1,4 @@
-// Scene screenshots for steps 0-3.
+// Scene screenshots for steps 0-4.
 // Starts Vite, opens the page in headless Chromium with a fake clock (so every shot lands on
 // the same moment of each animation), jumps between steps with the debug keys and saves
 // shots/scene-<size>-<moment>.png. Also checks that the page never scrolls.
@@ -28,6 +28,12 @@ const MOMENTS = [
   ['2-cuoi', null, 2400],
   ['3-loe', '3', 170],
   ['3-sau-loe', null, 1400],
+];
+
+/** Step 4 (light string), shot after the theme check so step 3 shots stay together. */
+const MOMENTS_4 = [
+  ['4-giua', '4', 1800],
+  ['4-cuoi', null, 2600],
 ];
 
 function showMainUi() {
@@ -67,13 +73,30 @@ try {
       path: resolve(shotsDir, `scene-${w}x${h}-3-can-canh.png`),
       clip: { x: w / 2 - 160, y: h * 0.5 - 120, width: 320, height: 240 },
     });
+    // Close-ups of the star and of the foot (trunk, lowest tier, ground).
+    await page.screenshot({
+      path: resolve(shotsDir, `scene-${w}x${h}-3-sao.png`),
+      clip: { x: w / 2 - 120, y: h * 0.02, width: 240, height: h * 0.2 },
+    });
+    await page.screenshot({
+      path: resolve(shotsDir, `scene-${w}x${h}-3-goc.png`),
+      clip: { x: w / 2 - 220, y: h * 0.72, width: 440, height: h * 0.28 },
+    });
 
     // The tree takes a new color as soon as the theme changes (theme button, from step 2).
     await page.click('#btn-theme');
     await page.clock.runFor(100);
     await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-3-mau-2.png`) });
 
-    // Steps 4-7 are still G4 placeholders: only check they draw without errors.
+    // Back to the first theme, then the light string.
+    for (let i = 0; i < 4; i++) await page.click('#btn-theme');
+    for (const [name, key, ms] of MOMENTS_4) {
+      if (key !== null) for (const k of ['d', key, 'd']) await page.keyboard.press(k);
+      await page.clock.runFor(ms);
+      await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-${name}.png`) });
+    }
+
+    // Steps 5-7 are still G4 placeholders: only check they draw without errors.
     for (const k of ['d', '7', 'd']) await page.keyboard.press(k);
     await page.clock.runFor(4500);
     await page.screenshot({ path: resolve(shotsDir, `scene-${w}x${h}-7-giu-cho.png`) });

@@ -1,9 +1,9 @@
-// Step 0, the night sky that stays behind every later step: gradient, stars, moon.
+// Step 0, the night sky that stays behind every later step: dark backdrop, glyph stars, glyph moon.
 
 import { mulberry32, Rng } from './random';
 
-export const SKY_TOP = '#070B1A';
-export const SKY_HORIZON = '#131A2E';
+export const SKY_TOP = '#0C0F16';
+export const SKY_HORIZON = '#161A22';
 export const SKY_SEED = 2412;
 export const SKY_STAR_COUNT = 150;
 
@@ -22,7 +22,7 @@ export interface SkyStar extends StarPoint {
 }
 
 /** Moon center and radius, as fractions of the viewport (radius of the smaller side). */
-export const MOON = { x: 0.84, y: 0.16, radius: 0.042 } as const;
+export const MOON = { x: 0.84, y: 0.17, radius: 0.065 } as const;
 
 /** Every star, regular or added, gets its look from this one function. */
 function makeStar(rng: Rng, x: number, y: number): SkyStar {
@@ -50,7 +50,7 @@ export function createStarField(seed = SKY_SEED, extra: readonly StarPoint[] = [
     // Keep the moon's disc clear (its halo may still have a few).
     const dx = (x - MOON.x) * 1.6;
     const dy = y - MOON.y;
-    if (dx * dx + dy * dy < 0.06 * 0.06) continue;
+    if (dx * dx + dy * dy < 0.085 * 0.085) continue;
     stars.push(makeStar(rng, x, y));
   }
   for (const p of extra) stars.push(makeStar(rng, p.x, p.y));
@@ -62,42 +62,24 @@ export function starLight(star: SkyStar, t: number): number {
   return star.brightness * (0.6 + 0.4 * Math.sin(t * star.twinkleSpeed + star.phase));
 }
 
-/** Pale yellow crescent with a soft halo, drawn once per size. */
-export function drawMoonSprite(radius: number): HTMLCanvasElement {
-  const halo = radius * 3.2;
-  const size = Math.ceil(halo * 2);
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
-  const m = size / 2;
+/** Star glyph by size: big stars are '*', middle ones '+', small ones '.'. */
+export function starGlyph(star: SkyStar): string {
+  return star.size > 1.55 ? '*' : star.size > 1.0 ? '+' : '.';
+}
 
-  const glow = ctx.createRadialGradient(m, m, radius * 0.6, m, m, halo);
-  glow.addColorStop(0, 'rgba(255, 236, 170, 0.22)');
-  glow.addColorStop(0.35, 'rgba(255, 236, 170, 0.08)');
-  glow.addColorStop(1, 'rgba(255, 236, 170, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, size, size);
-
-  // Crescent on its own layer: a disc minus a shifted disc.
-  const layer = document.createElement('canvas');
-  layer.width = size;
-  layer.height = size;
-  const l = layer.getContext('2d')!;
-  const body = l.createRadialGradient(m - radius * 0.3, m - radius * 0.3, radius * 0.1, m, m, radius);
-  body.addColorStop(0, '#FFF6D6');
-  body.addColorStop(1, '#F3DE9C');
-  l.fillStyle = body;
-  l.beginPath();
-  l.arc(m, m, radius, 0, Math.PI * 2);
-  l.fill();
-  l.globalCompositeOperation = 'destination-out';
-  l.beginPath();
-  l.arc(m - radius * 0.48, m - radius * 0.22, radius * 0.92, 0, Math.PI * 2);
-  l.fill();
-
-  ctx.shadowColor = 'rgba(255, 232, 163, 0.8)';
-  ctx.shadowBlur = radius * 0.6;
-  ctx.drawImage(layer, 0, 0);
-  return c;
+/**
+ * The crescent moon at a point given in moon radii from its center (x right, y down).
+ * `body` is 0 outside the crescent and up to 1 on its brightest part; `halo` is the faint
+ * glow ring around it, 0..1.
+ */
+export function moonShade(nx: number, ny: number): { body: number; halo: number } {
+  const d = Math.hypot(nx, ny);
+  const cut = Math.hypot(nx + 0.48, ny + 0.24);
+  if (d <= 1 && cut > 0.9) {
+    // Brightest in the middle of the crescent, darker toward both edges.
+    const thick = Math.min(1 - d, cut - 0.9);
+    return { body: Math.min(1, 0.35 + thick * 3.2 + 0.25 * Math.max(0, nx)), halo: 0 };
+  }
+  if (d > 1 && d < 2.3) return { body: 0, halo: Math.pow((2.3 - d) / 1.3, 1.6) };
+  return { body: 0, halo: 0 };
 }

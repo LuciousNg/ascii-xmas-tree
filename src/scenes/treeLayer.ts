@@ -1,43 +1,42 @@
-// The pine tree: a seeded generator for its shape and its glyph particles.
+// The pine tree: a seeded generator for its shape, and its rasterizer onto the character grid.
 // World units: the ground is at TREE_BASE_Y, the tip at TREE_TOP_Y, y points up.
 // The renderer scales the world so the tree is about 70% of the screen height.
 
-import { gaussian, mulberry32, Rng } from './random';
+import { Camera, CellGrid, hash01, KIND_TREE } from './cellGrid';
+import { mulberry32, Rng } from './random';
+import { foliageReveal, smoothstep } from './timeline';
 
 export const TREE_SEED = 1225;
 export const TREE_HEIGHT = 240;
 export const TREE_BASE_Y = -120;
 export const TREE_TOP_Y = TREE_BASE_Y + TREE_HEIGHT;
-/** Particles generated for the tree, foliage and trunk together. */
-export const TREE_PARTICLES_MAX = 5200;
-/** The renderer never draws fewer than this, however slow the machine. */
-export const TREE_PARTICLES_FLOOR = 1600;
+/** The renderer makes cells bigger on a slow machine, never past this many tree cells. */
+export const TREE_CELLS_FLOOR = 1600;
 
-/** Glyphs the tree is made of; particle `glyph` values index this list. */
-export const TREE_GLYPHS = ['#', '*', 'o', '+', '.', '^'] as const;
-const G_HASH = 0;
-const G_STAR = 1;
-const G_O = 2;
-const G_PLUS = 3;
-const G_DOT = 4;
-const G_CARET = 5;
+/** Foliage glyphs from dark to light; the rasterizer picks one by brightness. */
+export const TREE_RAMP = ['+', 'o', '*', 'o', '0', '@', '#', '#'] as const;
+/** Foliage color levels from dark (in shadow) to light (lit tips). */
+export const TREE_SHADE_LEVELS = 10;
+export const TRUNK_COLORS = ['#24150D', '#3B2416', '#5A3820', '#7A4E2C'] as const;
+export const SNOW_TIP_COLOR = '#E4F4F2';
 
 export const TREE_MAX_RADIUS = 0.4 * TREE_HEIGHT;
 const MAX_RADIUS = TREE_MAX_RADIUS;
 /** Tier radii vary by up to this fraction. */
 export const TIER_RADIUS_JITTER = 0.08;
 /** A branch tip hangs this fraction of the branch length below where it starts. */
-const DROOP = 0.32;
-/** Branches leave the trunk slightly upward before they bend down. */
-const LIFT = 0.1;
+const DROOP = 0.26;
 /** Height of trunk showing under the lowest tier, as a fraction of the tree height. */
-const TRUNK_SHOWING = 0.075;
-const TRUNK_RADIUS = 0.032 * TREE_HEIGHT;
+const TRUNK_SHOWING = 0.19;
+const TRUNK_RADIUS = 0.04 * TREE_HEIGHT;
 const TIER_SPAN = 1.25;
-const TRUNK_SHARE = 0.035;
-/** About 5% of the foliage sits at branch tips and is snow white. */
-const SNOW_TIP = 0.8;
-const SNOW_CHANCE = 0.33;
+
+/** Light comes from the upper left, slightly in front: the left side is lit, the right in shade. */
+const LIGHT = (() => {
+  const v = [-0.9, 0.15, 0.42];
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return v.map((c) => c / l);
+})();
 
 export interface TreeTier {
   index: number;
@@ -81,32 +80,7 @@ export interface TreeShape {
   tip(): Vec3;
 }
 
-export interface TreeParticles {
-  count: number;
-  x: Float32Array;
-  y: Float32Array;
-  z: Float32Array;
-  /** 0 deep inside (dark), 1 at the branch tip (light). */
-  shade: Float32Array;
-  /** Normalized height, 0 on the ground, 1 at the tip. */
-  h: Float32Array;
-  /** Glyph size in world units. */
-  size: Float32Array;
-  phase: Float32Array;
-  /** Index into TREE_GLYPHS. */
-  glyph: Uint8Array;
-  /** 1 for the snow-white tips. */
-  snow: Uint8Array;
-  /** 1 for trunk particles. */
-  trunk: Uint8Array;
-}
-
-export interface TreeModel {
-  shape: TreeShape;
-  particles: TreeParticles;
-}
-
-function edgeFactor(tier: TreeTier, angle: number): number {
+export function edgeFactor(tier: TreeTier, angle: number): number {
   const [a, b, c] = tier.edge;
   return 1 + 0.05 * Math.sin(5 * angle + a) + 0.035 * Math.sin(9 * angle + b) + 0.025 * Math.sin(14 * angle + c);
 }
@@ -133,7 +107,7 @@ function tierRadiusAt(tier: TreeTier, y: number, angle: number): number {
   return branchLength(tier, (lo + hi) / 2) * edgeFactor(tier, angle);
 }
 
-function buildTiers(rng: Rng): { tiers: TreeTier[]; tierCount: number } {
+function buildTiers(rng: Rng): TreeTier[] {
   const tierCount = rng() < 0.5 ? 6 : 7;
   const r0 = MAX_RADIUS * (1 + (rng() * 2 - 1) * TIER_RADIUS_JITTER);
   const y0 = TREE_BASE_Y + TRUNK_SHOWING * TREE_HEIGHT + DROOP * r0;
@@ -157,7 +131,7 @@ function buildTiers(rng: Rng): { tiers: TreeTier[]; tierCount: number } {
       edge: [rng() * 6.283, rng() * 6.283, rng() * 6.283],
     });
   }
-  return { tiers, tierCount };
+  return tiers;
 }
 
 function createShape(seed: number, tiers: TreeTier[]): TreeShape {
@@ -194,113 +168,140 @@ function createShape(seed: number, tiers: TreeTier[]): TreeShape {
   };
 }
 
-function allocParticles(count: number): TreeParticles {
-  return {
-    count,
-    x: new Float32Array(count),
-    y: new Float32Array(count),
-    z: new Float32Array(count),
-    shade: new Float32Array(count),
-    h: new Float32Array(count),
-    size: new Float32Array(count),
-    phase: new Float32Array(count),
-    glyph: new Uint8Array(count),
-    snow: new Uint8Array(count),
-    trunk: new Uint8Array(count),
-  };
+/** Builds the tree shape for a seed: 6 or 7 drooping, ragged tiers on a short trunk. */
+export function buildTree(seed = TREE_SEED): TreeShape {
+  return createShape(seed, buildTiers(mulberry32(seed)));
 }
 
-function foliageGlyph(s: number, rng: Rng): number {
-  if (s < 0.35) return G_HASH;
-  if (s < 0.6) return rng() < 0.5 ? G_STAR : G_O;
-  if (s < 0.82) return G_PLUS;
-  return rng() < 0.6 ? G_CARET : G_DOT;
+/** Atlas ids the rasterizer writes into the grid. */
+export interface TreePalette {
+  /** One id per TREE_RAMP glyph. */
+  ramp: readonly number[];
+  /** TREE_SHADE_LEVELS ids, dark to light. */
+  shades: readonly number[];
+  /** Ids for TRUNK_COLORS. */
+  trunk: readonly number[];
+  trunkChar: number;
+  snowChar: number;
+  snowColor: number;
+  /** Glyphs and color of foliage that is just forming behind the sweep. */
+  formChars: readonly number[];
+  formColor: number;
+}
+
+export interface TreeRasterState {
+  /** Step 2 timeline (1 = complete). */
+  growth: number;
+  /** Overall opacity. */
+  presence: number;
 }
 
 /**
- * Builds the tree for a seed. The particle order is shuffled, so drawing only the first N
- * particles gives an even thinner tree (used when the frame rate drops).
+ * Draws the tree's visible surface into the grid: each tier is a drooping cone sampled
+ * about twice per cell over its front half, lit from the upper left, with a needle texture
+ * that turns with the tree. Returns the number of samples written.
  */
-export function buildTree(seed = TREE_SEED, count = TREE_PARTICLES_MAX): TreeModel {
-  const rng = mulberry32(seed);
-  const { tiers } = buildTiers(rng);
-  const shape = createShape(seed, tiers);
-  const p = allocParticles(count);
-  let n = 0;
+export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: TreePalette, st: TreeRasterState): number {
+  const g = st.growth;
+  if (st.presence < 0.01) return 0;
+  const cw = grid.cw;
+  const ch = grid.ch;
+  const rot = cam.rotY;
+  const cosR = Math.cos(rot);
+  const sinR = Math.sin(rot);
+  const ramp = pal.ramp;
+  const nRamp = ramp.length;
+  const shades = pal.shades;
+  const nShade = shades.length;
+  const [lx, ly, lz] = LIGHT;
+  let written = 0;
 
-  const put = (x: number, y: number, z: number, shade: number, size: number, glyph: number, snow: boolean, trunk: boolean) => {
-    p.x[n] = x;
-    p.y[n] = y;
-    p.z[n] = z;
-    p.shade[n] = shade;
-    p.h[n] = (y - TREE_BASE_Y) / TREE_HEIGHT;
-    p.size[n] = size;
-    p.phase[n] = rng() * Math.PI * 2;
-    p.glyph[n] = glyph;
-    p.snow[n] = snow ? 1 : 0;
-    p.trunk[n] = trunk ? 1 : 0;
-    n++;
-  };
-
-  // Trunk: a short cylinder; most of it hides inside the lowest tiers.
-  const trunkCount = Math.round(count * TRUNK_SHARE);
-  const trunkTop = tiers[0].yBottom + 0.35 * (tiers[1].yBottom - tiers[0].yBottom);
-  for (let i = 0; i < trunkCount; i++) {
-    const a = rng() * Math.PI * 2;
-    const y = TREE_BASE_Y + Math.pow(rng(), 1.4) * (trunkTop - TREE_BASE_Y);
-    const r = TRUNK_RADIUS * (0.85 + 0.15 * rng());
-    put(Math.cos(a) * r, y, Math.sin(a) * r, rng(), 4.4, G_HASH, false, true);
-  }
-
-  // Foliage: per tier, branches that leave the trunk, bend down and fan out.
-  const weights = tiers.map((t) => t.radius * t.radius * (t.yTop - t.yBottom));
-  const weightSum = weights.reduce((a, b) => a + b, 0);
-  const foliageCount = count - trunkCount;
-  tiers.forEach((tier, ti) => {
-    const tierCount = ti === tiers.length - 1 ? count - n : Math.round((foliageCount * weights[ti]) / weightSum);
-    const branches = Math.max(8, Math.round(10 + 26 * (tier.radius / MAX_RADIUS)));
-    const perBranch = Math.ceil(tierCount / branches);
-    let left = tierCount;
-    for (let b = 0; b < branches && left > 0; b++) {
-      // Most branches leave from the bottom of the tier: that makes the drooping skirt.
-      const u = Math.pow((b + rng()) / branches, 2);
-      const angle = b * 2.39996 + rng() * 0.3 + ti;
-      const yA = tier.yBottom + u * (tier.yTop - tier.yBottom);
-      const len = branchLength(tier, u) * edgeFactor(tier, angle) * (1 + 0.05 * gaussian(rng));
-      const ca = Math.cos(angle);
-      const sa = Math.sin(angle);
-      const m = Math.min(perBranch, left);
-      left -= m;
-      for (let k = 0; k < m; k++) {
-        // Denser toward the trunk.
-        const s = Math.pow(rng(), 1.35);
-        const along = s * len;
-        const side = gaussian(rng) * (0.04 + 0.12 * s) * len;
-        const lift = gaussian(rng) * (0.02 + 0.035 * s) * len;
-        const y = yA + len * (LIFT * s - (LIFT + DROOP) * s * s) + lift;
-        const x = tier.offsetX + ca * along - sa * side;
-        const z = tier.offsetZ + sa * along + ca * side;
-        const snow = s > SNOW_TIP && rng() < SNOW_CHANCE;
-        // Darker toward the top of each tier, so the skirts read as separate layers.
-        const shade = Math.min(1, Math.max(0, (s * 0.9 + 0.15 * (rng() - 0.3)) * (1 - 0.3 * u)));
-        const glyph = snow ? (rng() < 0.5 ? G_STAR : G_DOT) : foliageGlyph(s, rng);
-        put(x, y, z, shade, snow ? 3.6 : 4.3 + 1.6 * (1 - s), glyph, snow, false);
+  // Trunk: a cylinder from the ground to just inside the lowest tier.
+  const trunkAlpha = st.presence * smoothstep(0, 0.05, g);
+  if (trunkAlpha > 0.01) {
+    const top = shape.foliageBottomY + 0.04 * TREE_HEIGHT;
+    const hPx = (top - TREE_BASE_Y) * cam.unitPx;
+    const nY = Math.max(2, Math.ceil((hPx / ch) * 2));
+    const nA = Math.max(4, Math.ceil(((Math.PI * TRUNK_RADIUS * cam.unitPx) / cw) * 2));
+    for (let i = 0; i < nY; i++) {
+      const y = TREE_BASE_Y + ((i + 0.5) / nY) * (top - TREE_BASE_Y);
+      for (let j = 0; j <= nA; j++) {
+        const phi = (j / nA) * Math.PI;
+        const c = Math.cos(phi);
+        const s = Math.sin(phi);
+        if (!cam.projectView(c * TRUNK_RADIUS, y, s * TRUNK_RADIUS)) continue;
+        const d = c * lx + s * lz;
+        const b = Math.max(0, Math.min(0.999, 0.2 + 0.75 * d + 0.2 * (hash01(j, i, 77) - 0.5)));
+        const color = pal.trunk[Math.floor(b * pal.trunk.length)];
+        if (grid.plotAt(cam.sx, cam.sy, cam.depth, pal.trunkChar, color, trunkAlpha, 0, KIND_TREE)) written++;
       }
     }
-  });
+  }
 
-  // Fisher-Yates over every column so any prefix is an even sample of the whole tree.
-  const cols = [p.x, p.y, p.z, p.shade, p.h, p.size, p.phase, p.glyph, p.snow, p.trunk];
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    for (const col of cols) {
-      const tmp = col[i];
-      col[i] = col[j];
-      col[j] = tmp;
+  const sweep = g < 1;
+  for (const tier of shape.tiers) {
+    const tipY0 = tipHeight(tier, 0);
+    const slantPx = Math.hypot(tier.radius, tier.yTop - tipY0) * cam.unitPx;
+    const nU = Math.max(3, Math.ceil((slantPx / ch) * 2));
+    // Tier offsets turn with the tree.
+    const ox = tier.offsetX * cosR - tier.offsetZ * sinR;
+    const oz = tier.offsetX * sinR + tier.offsetZ * cosR;
+    for (let k = 0; k < nU; k++) {
+      const u = (k + 0.5) / nU;
+      const r = branchLength(tier, u);
+      const y = tipHeight(tier, u);
+      const hN = (y - TREE_BASE_Y) / TREE_HEIGHT;
+      const reveal = sweep ? foliageReveal(g, hN) : 1;
+      if (reveal <= 0) continue;
+      // Surface slope in the (radius, height) plane, for the normal.
+      const du = 0.01;
+      const u2 = Math.min(0.995, u + du);
+      const dr = branchLength(tier, u2) - r;
+      const dy = tipHeight(tier, u2) - y;
+      const len = Math.hypot(dr, dy) || 1;
+      const nr = dy / len;
+      const ny = -dr / len;
+      // Lighter on the rim of each tier (the branch tips), darker under the next tier.
+      const rim = Math.pow(1 - u, 6) * 0.3 - 0.22 * u * u;
+      const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
+      const span = Math.PI + 0.3;
+      for (let j = 0; j <= nA; j++) {
+        const phi = -0.15 + (j / nA) * span;
+        const theta = phi - rot;
+        const re = r * edgeFactor(tier, theta);
+        const c = Math.cos(phi);
+        const s = Math.sin(phi);
+        if (!cam.projectView(ox + c * re, y, oz + s * re)) continue;
+        const d = nr * c * lx + ny * ly + nr * s * lz;
+        // Needle texture fixed to the tree, so it turns with it.
+        const ta = Math.floor((((theta % 6.2832) + 6.2832) % 6.2832) * (8 + 26 * (r / MAX_RADIUS)));
+        const tex = hash01(ta, k, tier.index * 31 + 5);
+        let b = 0.06 + 0.88 * Math.pow(Math.max(0, d), 1.25) + rim + 0.26 * (tex - 0.5);
+        let char: number;
+        let color: number;
+        let glow = 0;
+        let alpha = st.presence;
+        if (reveal < 1) {
+          // Just formed: light, sparse glyphs that settle into the foliage.
+          b = Math.min(1, b + (1 - reveal) * 0.6);
+          char = pal.formChars[Math.floor(tex * pal.formChars.length)];
+          color = reveal < 0.5 ? pal.formColor : shades[Math.min(nShade - 1, Math.floor(b * nShade))];
+          alpha *= 0.45 + 0.55 * reveal;
+          glow = 1;
+        } else if (k === 0 && tex > 0.78 && d > 0.25) {
+          char = pal.snowChar;
+          color = pal.snowColor;
+        } else {
+          const bb = b < 0 ? 0 : b > 0.999 ? 0.999 : b;
+          char = ramp[Math.floor(bb * nRamp)];
+          color = shades[Math.floor(bb * nShade)];
+          if (bb > 0.93) glow = 1;
+        }
+        if (grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, alpha, glow, KIND_TREE)) written++;
+      }
     }
   }
-  p.count = n;
-  return { shape, particles: p };
+  return written;
 }
 
 export interface Ornament extends Vec3 {

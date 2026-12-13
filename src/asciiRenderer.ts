@@ -1,27 +1,27 @@
 import { createAuroraParticles } from './scenes/auroraLayer';
+import { Camera, CellGrid, GRID_ROWS, hash01, KIND_OTHER, KIND_TREE } from './scenes/cellGrid';
 import { createGiftsParticles } from './scenes/giftsLayer';
 import {
-  buildGround,
-  buildSprout,
-  GRASS_COLORS,
+  GROUND_COLORS,
   GROUND_GLYPHS,
   GROUND_RADIUS,
-  GroundParticles,
-  SOIL_COLORS,
-  SPROUT_HEIGHT,
-  SproutGlyph,
+  groundSample,
+  SPROUT_ART,
+  SPROUT_COLORS,
+  SPROUT_STEM_COLOR,
+  TUFT_COLORS,
+  TUFT_GLYPHS,
 } from './scenes/groundLayer';
-import { createStarField, drawMoonSprite, MOON, SKY_HORIZON, SKY_TOP, SkyStar, starLight } from './scenes/idleLayer';
-import { createLightsParticles } from './scenes/lightsLayer';
+import { createStarField, MOON, moonShade, SKY_HORIZON, SKY_TOP, SkyStar, starGlyph, starLight } from './scenes/idleLayer';
+import { LIGHT_PALETTE, LIGHT_TURNS, BULBS_PER_TURN, lightStringPoint } from './scenes/lightsLayer';
+import { mulberry32 } from './scenes/random';
 import { SNOW_LAYERS, SnowSystem } from './scenes/snowSystem';
 import { GLYPH_FONT_FAMILY, GlyphAtlas, glyphPx } from './scenes/spriteAtlas';
 import {
   DROP_END,
   dropFall,
-  foliageReveal,
   grassGrowth,
   groundFront,
-  groundReveal,
   ornamentReveal,
   RIPPLE_COUNT,
   rippleAlpha,
@@ -37,15 +37,18 @@ import {
   buildTree,
   Ornament,
   ORNAMENT_COLOR,
+  rasterTree,
+  SNOW_TIP_COLOR,
   TREE_BASE_Y,
-  TREE_GLYPHS,
+  TREE_CELLS_FLOOR,
   TREE_HEIGHT,
   TREE_MAX_RADIUS,
-  TREE_PARTICLES_FLOOR,
-  TREE_PARTICLES_MAX,
+  TREE_RAMP,
+  TREE_SHADE_LEVELS,
   TREE_TOP_Y,
-  TreeParticles,
+  TreePalette,
   TreeShape,
+  TRUNK_COLORS,
 } from './scenes/treeLayer';
 import { COLOR_THEMES, ColorThemeId, GlyphParticle, SceneProgress } from './types';
 
@@ -53,34 +56,29 @@ import { COLOR_THEMES, ColorThemeId, GlyphParticle, SceneProgress } from './type
 const ROT_SPEED_BASE = (Math.PI * 2) / 20;
 const ROT_SPEED_FAST = (Math.PI * 2) / 4;
 
-// Camera: a little above the tree, looking slightly down.
-const CAM_DIST = 700;
-const TILT = 0.2;
-const COS_T = Math.cos(TILT);
-const SIN_T = Math.sin(TILT);
-/** Share of the window height the tree takes, and where its foot sits. */
-const TREE_SCREEN_SHARE = 0.7;
-const TREE_FOOT_Y = 0.885;
-const TREE_MAX_WIDTH_SHARE = 0.9;
+/** Font size over cell height: glyphs nearly touch, like a dense terminal. */
+const GLYPH_SCALE = 1.12;
+/** Depth of the sky: behind everything. */
+const SKY_DEPTH = 1e6;
 
-// Depth buckets: particles are grouped by depth and drawn far to near, no per-particle sort.
-const DEPTH_BUCKETS = 48;
-const DEPTH_NEAR = CAM_DIST - 280;
-const DEPTH_FAR = CAM_DIST + 280;
-
-const SHADE_LEVELS = 10;
-const SNOW_TIP_COLOR = '#DCEFF0';
-const TRUNK_COLORS = ['#3A2414', '#5A3920', '#7A4E2C'] as const;
-const STAR_COLOR = '#FFE8A3';
-const SKY_SNOW_COLOR = '#DCE8FF';
-const STAR_DOT_COLOR = '#EAF0FF';
-
-// Automatic quality: average frame time over a window; above the limit, drop particles.
+// Automatic quality: average frame time over a window; above the limit, cells get bigger.
 const QUALITY_WINDOW_S = 2;
 const QUALITY_LIMIT_MS = 20;
-const QUALITY_STEP = 0.83;
+/** Each step drops the cell count by about 17%. */
+const QUALITY_STEP = 1 / Math.sqrt(0.83);
+const QUALITY_MAX_SCALE = 1.8;
 
-const LIGHT_PALETTE = ['#FF4D6D', '#FFD166', '#4CC9F0', '#B388FF', '#FF9F1C'] as const;
+const SKY_STAR_COLOR = '#EEF2FF';
+const SKY_SNOW_COLOR = '#DCE8FF';
+const MOON_COLORS = ['#6E6650', '#A89A6C', '#E0CF92', '#FFF0C2'] as const;
+const MOON_RAMP = ['.', ':', '*', '#', '@'] as const;
+const DROP_COLORS = ['#DFF6FF', '#8FCFF5'] as const;
+const STAR_CORE = '#FFF4C4';
+const STAR_RAY = '#F2DE96';
+const STAR_DIM = '#B9A56A';
+const SWEEP_PALETTE = ['#F4F1FF', '#BDEFD0', '#CDB8F5', '#F6B8DA', '#AFCBF7', '#A6E8C0'] as const;
+const SPARK_COLOR = '#EAF6FF';
+const ORNAMENT_LIGHT = '#FF7A86';
 
 // Placeholder for step 7 (real constellation comes in G4): a few linked stars.
 const SKY_PLACEHOLDER: ReadonlyArray<readonly [number, number]> = [
@@ -100,11 +98,13 @@ function mixHex(a: string, b: string, t: number): string {
   const ca = hexToRgb(a);
   const cb = hexToRgb(b);
   const c = ca.map((v, i) => Math.round(v + (cb[i] - v) * t));
-  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 }
 
 export interface RendererStats {
+  /** Tree cells drawn in the last frame. */
   treeParticles: number;
+  /** About how many there would be at full quality. */
   treeParticlesMax: number;
   treeParticlesFloor: number;
   drawn: number;
@@ -112,63 +112,11 @@ export interface RendererStats {
   frameMs: number;
 }
 
-/** Growable list of things to draw this frame, in device pixels. */
-class DrawList {
-  public n = 0;
-  public x = new Float32Array(8192);
-  public y = new Float32Array(8192);
-  public depth = new Float32Array(8192);
-  public alpha = new Float32Array(8192);
-  public sprite = new Int32Array(8192);
-  public lighter = new Uint8Array(8192);
-  public order = new Int32Array(8192);
-  private readonly counts = new Int32Array(DEPTH_BUCKETS + 1);
-
-  public push(x: number, y: number, depth: number, alpha: number, sprite: number, lighter: boolean): void {
-    if (sprite < 0) return;
-    if (this.n === this.x.length) this.grow();
-    const i = this.n++;
-    this.x[i] = x;
-    this.y[i] = y;
-    this.depth[i] = depth;
-    this.alpha[i] = alpha > 1 ? 1 : alpha;
-    this.sprite[i] = sprite;
-    this.lighter[i] = lighter ? 1 : 0;
-  }
-
-  private grow(): void {
-    const size = this.x.length * 2;
-    const f = (a: Float32Array) => {
-      const b = new Float32Array(size);
-      b.set(a);
-      return b;
-    };
-    this.x = f(this.x);
-    this.y = f(this.y);
-    this.depth = f(this.depth);
-    this.alpha = f(this.alpha);
-    const s = new Int32Array(size);
-    s.set(this.sprite);
-    this.sprite = s;
-    const l = new Uint8Array(size);
-    l.set(this.lighter);
-    this.lighter = l;
-    this.order = new Int32Array(size);
-  }
-
-  /** Counting sort by depth bucket, far buckets first. */
-  public sort(): void {
-    const counts = this.counts;
-    counts.fill(0);
-    const scale = DEPTH_BUCKETS / (DEPTH_FAR - DEPTH_NEAR);
-    const bucketOf = (d: number) => {
-      const b = DEPTH_BUCKETS - 1 - Math.floor((d - DEPTH_NEAR) * scale);
-      return b < 0 ? 0 : b >= DEPTH_BUCKETS ? DEPTH_BUCKETS - 1 : b;
-    };
-    for (let i = 0; i < this.n; i++) counts[bucketOf(this.depth[i]) + 1]++;
-    for (let b = 1; b <= DEPTH_BUCKETS; b++) counts[b] += counts[b - 1];
-    for (let i = 0; i < this.n; i++) this.order[counts[bucketOf(this.depth[i])]++] = i;
-  }
+interface Spark {
+  angle: number;
+  speed: number;
+  phase: number;
+  reach: number;
 }
 
 export class AsciiRenderer {
@@ -176,55 +124,53 @@ export class AsciiRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly layer: HTMLCanvasElement;
   private readonly lctx: CanvasRenderingContext2D;
+  private readonly groundLayer: HTMLCanvasElement;
+  private readonly gctx: CanvasRenderingContext2D;
   private readonly bloom: HTMLCanvasElement;
   private readonly bloomSmall: HTMLCanvasElement;
   private readonly bsctx: CanvasRenderingContext2D;
   private readonly bctx: CanvasRenderingContext2D;
   private readonly atlas = new GlyphAtlas();
-  private readonly list = new DrawList();
+  private readonly grid = new CellGrid();
+  private readonly cam = new Camera();
 
   private width = 0;
   private height = 0;
   private dpr = 1;
-  /** World units to CSS px at the camera distance. */
-  private unitPx = 1;
-  private fov = 1;
-  private cx = 0;
-  private cy = 0;
+  /** Glyph size in device px. */
+  private px = 8;
   private skyGradient: CanvasGradient | null = null;
-  private moonSprite: HTMLCanvasElement | null = null;
-  private readonly starDot: HTMLCanvasElement;
 
   private readonly shape: TreeShape;
-  private readonly tree: TreeParticles;
   private readonly ornaments: Ornament[];
-  private readonly ground: GroundParticles;
-  private readonly sprout: SproutGlyph[];
   private readonly stars: SkyStar[];
-  private readonly lightsParticles: GlyphParticle[];
   private readonly giftsParticles: GlyphParticle[];
   private readonly auroraParticles: GlyphParticle[];
+  private readonly sparks: Spark[];
   private readonly snowSystem: SnowSystem;
 
-  private treeCount = TREE_PARTICLES_MAX;
+  // Ground: per-cell values that only change with the grid, and the drawn cache.
+  private groundValid = false;
+  private groundKey = '';
+  private groundR01 = new Float32Array(0);
+  private groundDepthAll = new Float32Array(0);
+  private groundLevel = new Int8Array(0);
+  private groundTuft = new Int8Array(0);
+  private groundGx = new Float32Array(0);
+  private groundGz = new Float32Array(0);
+  private groundShown = 0;
+
+  private cellScale = 1;
+  private treeCells = 0;
   private qualityTime = 0;
   private qualityMs = 0;
   private qualityFrames = 0;
   private frameMs = 16.7;
   private lastFrameMs = 16.7;
 
-  // Atlas ids.
-  private readonly treeGlyphIds: number[];
-  private readonly groundGlyphIds: number[];
-  private readonly shadeColorIds = new Map<ColorThemeId, number[]>();
-  private readonly outerColorIds = new Map<ColorThemeId, number>();
-  private readonly snowTipColorId: number;
-  private readonly trunkColorIds: number[];
-  private readonly soilColorIds: number[];
-  private readonly grassColorIds: number[];
-
+  private readonly palettes = new Map<ColorThemeId, TreePalette>();
+  private spriteIds = new Int32Array(0);
   private elapsed = 0;
-  private rotY = 0;
   private readonly handleResize: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -236,34 +182,32 @@ export class AsciiRenderer {
     this.ctx = context;
     this.layer = document.createElement('canvas');
     this.lctx = this.layer.getContext('2d')!;
+    this.groundLayer = document.createElement('canvas');
+    this.gctx = this.groundLayer.getContext('2d')!;
     this.bloom = document.createElement('canvas');
     this.bctx = this.bloom.getContext('2d')!;
     this.bloomSmall = document.createElement('canvas');
     this.bsctx = this.bloomSmall.getContext('2d')!;
-    this.starDot = this.createStarDot();
 
-    const model = buildTree();
-    this.shape = model.shape;
-    this.tree = model.particles;
+    this.shape = buildTree();
     this.ornaments = buildOrnaments(this.shape);
-    this.ground = buildGround();
-    this.sprout = buildSprout();
     this.stars = createStarField();
-    this.lightsParticles = createLightsParticles(this.shape);
     this.giftsParticles = createGiftsParticles();
     this.auroraParticles = createAuroraParticles();
     this.snowSystem = new SnowSystem();
-
-    const a = this.atlas;
-    this.treeGlyphIds = TREE_GLYPHS.map((c) => a.charId(c));
-    this.groundGlyphIds = GROUND_GLYPHS.map((c) => a.charId(c));
-    this.snowTipColorId = a.colorId(SNOW_TIP_COLOR);
-    this.trunkColorIds = TRUNK_COLORS.map((c) => a.colorId(c));
-    this.soilColorIds = SOIL_COLORS.map((c) => a.colorId(c));
-    this.grassColorIds = GRASS_COLORS.map((c) => a.colorId(c));
+    const rng = mulberry32(4242);
+    this.sparks = Array.from({ length: 48 }, () => ({
+      angle: rng() * Math.PI * 2,
+      speed: 0.35 + 0.5 * rng(),
+      phase: rng(),
+      reach: 0.3 + 0.75 * rng(),
+    }));
 
     // Sprites drawn before the web font arrives would keep the fallback font.
-    void document.fonts?.load(`600 16px ${GLYPH_FONT_FAMILY}`).then(() => this.atlas.clear());
+    void document.fonts?.load(`600 16px ${GLYPH_FONT_FAMILY}`).then(() => {
+      this.atlas.clear();
+      this.groundKey = '';
+    });
 
     this.handleResize = () => this.resize();
     this.resize();
@@ -279,35 +223,37 @@ export class AsciiRenderer {
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
-    this.layer.width = this.canvas.width;
-    this.layer.height = this.canvas.height;
+    for (const c of [this.layer, this.groundLayer]) {
+      c.width = this.canvas.width;
+      c.height = this.canvas.height;
+    }
     this.bloom.width = Math.max(1, Math.ceil(this.canvas.width / 4));
     this.bloom.height = Math.max(1, Math.ceil(this.canvas.height / 4));
     this.bloomSmall.width = Math.max(1, Math.ceil(this.canvas.width / 8));
     this.bloomSmall.height = Math.max(1, Math.ceil(this.canvas.height / 8));
 
-    // 70% of the height for the tree, unless the window is too narrow for its width.
-    const byHeight = (TREE_SCREEN_SHARE * this.height) / (TREE_HEIGHT * COS_T);
-    const byWidth = (TREE_MAX_WIDTH_SHARE * this.width) / (2 * TREE_MAX_RADIUS * 1.12);
-    this.unitPx = Math.min(byHeight, byWidth);
-    this.fov = this.unitPx * CAM_DIST;
-    this.cx = this.width * 0.5;
-    this.cy = TREE_FOOT_Y * this.height + TREE_BASE_Y * COS_T * this.unitPx;
+    this.cam.fit(this.width, this.height, TREE_HEIGHT, 2 * TREE_MAX_RADIUS, TREE_BASE_Y);
+    this.resizeGrid();
 
-    const g = this.ctx.createLinearGradient(0, 0, 0, this.height * 0.88);
+    const g = this.ctx.createLinearGradient(0, 0, 0, this.height);
     g.addColorStop(0, SKY_TOP);
     g.addColorStop(1, SKY_HORIZON);
     this.skyGradient = g;
-    const moonR = MOON.radius * Math.min(this.width, this.height) * this.dpr;
-    this.moonSprite = drawMoonSprite(Math.max(8, moonR));
+  }
+
+  private resizeGrid(): void {
+    this.grid.resize(this.width, this.height, this.cellScale, GRID_ROWS);
+    this.px = glyphPx(this.grid.ch * this.dpr * GLYPH_SCALE);
+    this.groundValid = false;
+    this.groundKey = '';
   }
 
   public getStats(): RendererStats {
     return {
-      treeParticles: this.treeCount,
-      treeParticlesMax: this.tree.count,
-      treeParticlesFloor: TREE_PARTICLES_FLOOR,
-      drawn: this.list.n,
+      treeParticles: this.treeCells,
+      treeParticlesMax: Math.round(this.treeCells * this.cellScale * this.cellScale),
+      treeParticlesFloor: TREE_CELLS_FLOOR,
+      drawn: this.grid.n,
       sprites: this.atlas.spriteCount(),
       frameMs: this.frameMs,
     };
@@ -319,9 +265,12 @@ export class AsciiRenderer {
 
   public render(dt: number, progress: Readonly<SceneProgress>, theme: ColorThemeId, sprinkleX: number | null): void {
     this.trackQuality(dt);
-    if (this.atlas.isFull()) this.atlas.clear();
+    if (this.atlas.isFull()) {
+      this.atlas.clear();
+      this.groundKey = '';
+    }
     this.elapsed += dt;
-    this.rotY += dt * (ROT_SPEED_BASE + (ROT_SPEED_FAST - ROT_SPEED_BASE) * progress.spin);
+    this.cam.rotY += dt * (ROT_SPEED_BASE + (ROT_SPEED_FAST - ROT_SPEED_BASE) * progress.spin);
     this.snowSystem.update(dt);
     this.snowSystem.updateFingerSnow(dt, this.elapsed, this.width, this.height, sprinkleX);
 
@@ -331,49 +280,49 @@ export class AsciiRenderer {
     ctx.globalAlpha = 1;
     ctx.fillStyle = this.skyGradient ?? SKY_TOP;
     ctx.fillRect(0, 0, this.width, this.height);
-
-    this.drawStars();
-    this.drawMoon();
     this.drawSnow(0, 2);
-    this.drawGroundShade(progress);
-    this.drawTreeHalo(progress, theme);
-    this.drawDrop(progress);
 
-    // 3D glyphs into their own layer, which also feeds the bloom.
-    const list = this.list;
-    list.n = 0;
-    this.collectGround(progress);
-    this.collectSprout(progress);
-    this.collectTree(progress, theme);
-    this.collectOrnaments(progress);
-    this.collectSweep(progress, theme);
-    this.collectPlaceholders(progress);
-
-    const hasStar = progress.star > 0.01;
-    if (list.n > 0 || hasStar) {
-      const l = this.lctx;
-      l.setTransform(1, 0, 0, 1, 0, 0);
-      l.globalCompositeOperation = 'source-over';
-      l.globalAlpha = 1;
-      l.clearRect(0, 0, this.layer.width, this.layer.height);
-      this.drawList();
-      if (hasStar) this.drawTopStar(progress);
-
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(this.layer, 0, 0);
-      this.applyBloom();
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    // Everything else goes into the character grid, nearest glyph per cell.
+    this.updateGround(progress);
+    const grid = this.grid;
+    grid.clear();
+    this.plotSky();
+    this.plotDrop(progress);
+    this.plotSprout(progress);
+    if (progress.tree > 0.01) {
+      rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: progress.growth, presence: progress.tree });
     }
+    this.plotOrnaments(progress);
+    this.plotSweep(progress);
+    this.plotLights(progress);
+    if (progress.star > 0.01) this.plotTopStar(progress);
+    this.plotPlaceholders(progress);
+
+    const l = this.lctx;
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    l.globalCompositeOperation = 'source-over';
+    l.globalAlpha = 1;
+    l.clearRect(0, 0, this.layer.width, this.layer.height);
+    if (this.groundShown > 0.01) {
+      l.globalAlpha = this.groundShown;
+      l.drawImage(this.groundLayer, 0, 0);
+      l.globalAlpha = 1;
+    }
+    this.treeCells = this.drawGrid();
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.layer, 0, 0);
+    this.applyBloom();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     this.drawSnow(2, 3);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    if (progress.sky > 0.01) this.renderSkyPlaceholder(progress.sky);
     this.snowSystem.renderFingerSnow(ctx, this.elapsed, this.height);
     this.atlas.refreshSnapshot();
   }
 
-  /** Drops particles by about 17% after a 2 s window whose frames average over 20 ms. */
+  /** Makes cells about 17% fewer after a 2 s window whose frames average over 20 ms. */
   private trackQuality(dt: number): void {
     const ms = dt * 1000;
     // A single long gap (tab shown again, debugger) says nothing about drawing speed;
@@ -387,48 +336,40 @@ export class AsciiRenderer {
     this.qualityFrames++;
     if (this.qualityTime < QUALITY_WINDOW_S) return;
     const avg = this.qualityMs / this.qualityFrames;
-    if (avg > QUALITY_LIMIT_MS && this.treeCount > TREE_PARTICLES_FLOOR) {
-      this.treeCount = Math.max(TREE_PARTICLES_FLOOR, Math.round(this.treeCount * QUALITY_STEP));
+    const roomLeft = this.treeCells > 0 ? this.treeCells * 0.83 >= TREE_CELLS_FLOOR : this.cellScale < QUALITY_MAX_SCALE;
+    if (avg > QUALITY_LIMIT_MS && roomLeft) {
+      this.cellScale *= QUALITY_STEP;
+      this.resizeGrid();
     }
     this.qualityTime = 0;
     this.qualityMs = 0;
     this.qualityFrames = 0;
   }
 
-  // ---------- Sky ----------
-
-  private createStarDot(): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = 32;
-    c.height = 32;
-    const g = c.getContext('2d')!;
-    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    grad.addColorStop(0, STAR_DOT_COLOR);
-    grad.addColorStop(0.25, 'rgba(234, 240, 255, 0.85)');
-    grad.addColorStop(0.55, 'rgba(234, 240, 255, 0.18)');
-    grad.addColorStop(1, 'rgba(234, 240, 255, 0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 32, 32);
-    return c;
-  }
-
-  private drawStars(): void {
-    const ctx = this.ctx;
-    const k = this.height / 720;
-    for (const s of this.stars) {
-      const light = starLight(s, this.elapsed);
-      if (light <= 0.02) continue;
-      const r = s.size * 2.6 * Math.max(0.8, k);
-      ctx.globalAlpha = light;
-      ctx.drawImage(this.starDot, s.x * this.width - r, s.y * this.height - r, r * 2, r * 2);
+  private palette(theme: ColorThemeId): TreePalette {
+    let pal = this.palettes.get(theme);
+    if (pal) return pal;
+    const a = this.atlas;
+    const { inner, outer } = COLOR_THEMES[theme];
+    const dark = mixHex(inner, '#000000', 0.2);
+    const light = mixHex(outer, '#FFFFFF', 0.45);
+    const shades: number[] = [];
+    for (let i = 0; i < TREE_SHADE_LEVELS; i++) {
+      const t = i / (TREE_SHADE_LEVELS - 1);
+      shades.push(a.colorId(t < 0.6 ? mixHex(dark, outer, t / 0.6) : mixHex(outer, light, (t - 0.6) / 0.4)));
     }
-    ctx.globalAlpha = 1;
-  }
-
-  private drawMoon(): void {
-    if (!this.moonSprite) return;
-    const w = this.moonSprite.width / this.dpr;
-    this.ctx.drawImage(this.moonSprite, MOON.x * this.width - w / 2, MOON.y * this.height - w / 2, w, w);
+    pal = {
+      ramp: TREE_RAMP.map((c) => a.charId(c)),
+      shades,
+      trunk: TRUNK_COLORS.map((c) => a.colorId(c)),
+      trunkChar: a.charId('#'),
+      snowChar: a.charId('*'),
+      snowColor: a.colorId(SNOW_TIP_COLOR),
+      formChars: ['.', ':', '+', '*'].map((c) => a.charId(c)),
+      formColor: a.colorId('#EAFBF2'),
+    };
+    this.palettes.set(theme, pal);
+    return pal;
   }
 
   /** Snow layers [from, to): 0 far, 1 middle (behind the tree), 2 near (in front). */
@@ -457,476 +398,452 @@ export class AsciiRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
   }
 
-  // ---------- Projection ----------
+  // ---------- Sky ----------
 
-  private projX = 0;
-  private projY = 0;
-  private projDepth = 0;
-  private projScale = 0;
-  /** Rotated z before the tilt: positive toward the viewer. */
-  private projFront = 0;
-
-  /** World point to device pixels; `spin` applies the tree rotation. */
-  private project(x: number, y: number, z: number, spin: boolean): boolean {
-    let rx = x;
-    let rz1 = z;
-    if (spin) {
-      const c = Math.cos(this.rotY);
-      const s = Math.sin(this.rotY);
-      rx = x * c - z * s;
-      rz1 = x * s + z * c;
+  private plotSky(): void {
+    const grid = this.grid;
+    const a = this.atlas;
+    const color = a.colorId(SKY_STAR_COLOR);
+    for (const s of this.stars) {
+      const light = starLight(s, this.elapsed);
+      if (light <= 0.04) continue;
+      grid.plotAt(s.x * this.width, s.y * this.height, SKY_DEPTH, a.charId(starGlyph(s)), color, light, 0, KIND_OTHER);
     }
-    const ry = y * COS_T - rz1 * SIN_T;
-    const rz = y * SIN_T + rz1 * COS_T;
-    const depth = CAM_DIST - rz;
-    if (depth <= 60) return false;
-    const scale = this.fov / depth;
-    this.projX = (this.cx + rx * scale) * this.dpr;
-    this.projY = (this.cy - ry * scale) * this.dpr;
-    this.projDepth = depth;
-    this.projScale = scale * this.dpr;
-    this.projFront = rz1;
-    return true;
+
+    // Moon: a crescent of dense glyphs with a sparse ring of dots around it.
+    const r = MOON.radius * Math.min(this.width, this.height);
+    const mx = MOON.x * this.width;
+    const my = MOON.y * this.height;
+    const { cw, ch } = grid;
+    const c0 = Math.floor((mx - r * 2.4) / cw);
+    const c1 = Math.ceil((mx + r * 2.4) / cw);
+    const r0 = Math.floor((my - r * 2.4) / ch);
+    const r1 = Math.ceil((my + r * 2.4) / ch);
+    const dim = a.colorId(MOON_COLORS[0]);
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const nx = ((col + 0.5) * cw - mx) / r;
+        const ny = ((row + 0.5) * ch - my) / r;
+        const { body, halo } = moonShade(nx, ny);
+        if (body > 0) {
+          const k = Math.min(MOON_RAMP.length - 1, Math.floor(body * MOON_RAMP.length));
+          const ck = Math.min(MOON_COLORS.length - 1, 1 + Math.floor(body * (MOON_COLORS.length - 1)));
+          grid.plot(col, row, SKY_DEPTH - 1, a.charId(MOON_RAMP[k]), a.colorId(MOON_COLORS[ck]), 1, body > 0.7 ? 2 : 1, KIND_OTHER);
+        } else if (halo > 0 && hash01(col, row, 17) < halo * 0.45) {
+          const tw = 0.7 + 0.3 * Math.sin(this.elapsed * 0.9 + hash01(col, row, 3) * 6.28);
+          grid.plot(col, row, SKY_DEPTH - 1, a.charId(halo > 0.5 ? ':' : '.'), dim, (0.25 + 0.5 * halo) * tw, 0, KIND_OTHER);
+        }
+      }
+    }
   }
 
   // ---------- Step 1 ----------
 
-  private drawDrop(progress: Readonly<SceneProgress>): void {
+  /** Recomputes the cached ground when the grid or the step 1 timeline changes. */
+  private updateGround(progress: Readonly<SceneProgress>): void {
+    const grid = this.grid;
+    this.groundShown = progress.ground;
+    if (progress.ground < 0.01) {
+      if (this.groundKey !== 'none') {
+        grid.groundDepth.fill(Infinity);
+        this.groundKey = 'none';
+      }
+      return;
+    }
+    const t = progress.sprout;
+    const key = t < 1 ? t.toFixed(3) : 'done';
+    if (this.groundValid && key === this.groundKey) return;
+
+    const cam = this.cam;
+    const { cols, rows, cw, ch } = grid;
+    const size = cols * rows;
+    if (!this.groundValid) {
+      // Values that depend only on the grid: where each cell hits the ground, and its pattern.
+      this.groundR01 = new Float32Array(size).fill(Infinity);
+      this.groundDepthAll = new Float32Array(size).fill(Infinity);
+      this.groundLevel = new Int8Array(size).fill(-1);
+      this.groundTuft = new Int8Array(size).fill(-1);
+      this.groundGx = new Float32Array(size);
+      this.groundGz = new Float32Array(size);
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          if (!cam.groundAt((col + 0.5) * cw, (row + 0.5) * ch, TREE_BASE_Y)) continue;
+          const r01 = Math.hypot(cam.gx, cam.gz) / GROUND_RADIUS;
+          if (r01 > 1.05) continue;
+          const i = row * cols + col;
+          const s = groundSample(cam.gx, cam.gz);
+          this.groundR01[i] = r01;
+          this.groundDepthAll[i] = cam.gDepth;
+          this.groundLevel[i] = s.level;
+          this.groundTuft[i] = s.tuft;
+          this.groundGx[i] = cam.gx;
+          this.groundGz[i] = cam.gz;
+        }
+      }
+      this.groundValid = true;
+    }
+    this.groundKey = key;
+
+    const front = t < 1 ? groundFront(t) : 2;
+    const crests: number[] = [];
+    if (t < 1) {
+      for (let ring = 0; ring < RIPPLE_COUNT; ring++) {
+        if (rippleAlpha(t, ring) > 0.08) crests.push(rippleRadius(t, ring));
+      }
+    }
+    const g = this.gctx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.groundLayer.width, this.groundLayer.height);
+    const a = this.atlas;
+    const levelIds = GROUND_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(GROUND_COLORS[i]), this.px, 0));
+    const tuftIds = TUFT_GLYPHS.map((c, i) => a.sprite(a.charId(c), a.colorId(TUFT_COLORS[i % TUFT_COLORS.length]), this.px, 0));
+    // Only now: new sprites are not in an older snapshot of the atlas.
+    const img = a.source();
+    const depthOut = grid.groundDepth;
+    depthOut.fill(Infinity);
+    const dcw = cw * this.dpr;
+    const dch = ch * this.dpr;
+    for (let i = 0; i < size; i++) {
+      const r01 = this.groundR01[i];
+      if (r01 === Infinity) continue;
+      let level: number;
+      let tuft = this.groundTuft[i];
+      if (t < 1) {
+        level = groundSample(this.groundGx[i], this.groundGz[i], front, crests).level;
+        if (tuft >= 0 && grassGrowth(t, r01) < 0.5) tuft = -1;
+      } else {
+        level = this.groundLevel[i];
+      }
+      const id = tuft >= 0 && level >= 0 ? tuftIds[tuft] : level >= 0 ? levelIds[level] : -1;
+      if (id < 0) continue;
+      depthOut[i] = this.groundDepthAll[i];
+      const col = i % cols;
+      const row = (i - col) / cols;
+      const w = a.sw[id];
+      const h = a.sh[id];
+      g.drawImage(img, a.sx[id], a.sy[id], w, h, (col + 0.5) * dcw - w / 2, (row + 0.5) * dch - h / 2, w, h);
+    }
+  }
+
+  /** Cell of the tree's foot. */
+  private footCell(): [number, number] {
+    this.cam.project(0, TREE_BASE_Y, 0, false);
+    return [Math.floor(this.cam.sx / this.grid.cw), Math.floor(this.cam.sy / this.grid.ch)];
+  }
+
+  /** The drop: a bright head with a trail of '|' falling onto the tree's foot, then a splash. */
+  private plotDrop(progress: Readonly<SceneProgress>): void {
     const t = progress.sprout;
     if (t <= 0 || t >= DROP_END + 0.16 || progress.ground < 0.01) return;
-    const ctx = this.ctx;
-    if (!this.project(0, TREE_BASE_Y, 0, false)) return;
-    const groundY = this.projY / this.dpr;
-    const x = this.cx;
-    const r = Math.max(4, this.height * 0.011);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    if (t < DROP_END) {
-      const fall = dropFall(t);
-      const y = -r * 3 + fall * (groundY + r * 3 - r);
-      // A faint trail, then the drop: a circle with a pointed top.
-      for (let i = 1; i <= 3; i++) {
-        ctx.globalAlpha = 0.18 / i;
-        ctx.fillStyle = '#9EDCFF';
-        ctx.beginPath();
-        ctx.arc(x, y - r * (1.6 + i * 1.5), r * (0.5 - i * 0.1), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.2, r * 0.1, x, y, r * 1.2);
-      grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.5, '#CDEFFF');
-      grad.addColorStop(1, '#5FB8F0');
-      ctx.globalAlpha = 0.95;
-      ctx.shadowColor = '#8FD6FF';
-      ctx.shadowBlur = r * 2.2;
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(x, y - r * 2.4);
-      ctx.bezierCurveTo(x + r * 0.35, y - r * 1.3, x + r, y - r * 0.6, x + r, y);
-      ctx.arc(x, y, r, 0, Math.PI);
-      ctx.bezierCurveTo(x - r, y - r * 0.6, x - r * 0.35, y - r * 1.3, x, y - r * 2.4);
-      ctx.fill();
-    } else {
-      // Splash: a few droplets thrown up and out, falling back.
-      const tau = (t - DROP_END) * SPROUT_SECONDS;
-      const fade = 1 - smoothstep(0, 0.16, t - DROP_END);
-      ctx.fillStyle = '#BFE9FF';
-      ctx.shadowColor = '#8FD6FF';
-      ctx.shadowBlur = r;
-      for (let i = 0; i < 10; i++) {
-        const a = Math.PI * (0.12 + 0.76 * (i / 9));
-        const v = this.height * (0.16 + 0.07 * ((i * 7) % 3));
-        const px = x + Math.cos(a) * v * tau * 0.8;
-        const py = groundY - Math.sin(a) * v * tau + 0.9 * this.height * tau * tau;
-        ctx.globalAlpha = 0.85 * fade;
-        ctx.beginPath();
-        ctx.arc(px, Math.min(py, groundY), r * 0.32, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  /** A dark soft disc under the glyphs so the ground reads as a surface; grows with the ripples. */
-  private drawGroundShade(progress: Readonly<SceneProgress>): void {
-    const reach = Math.min(1, groundFront(progress.sprout)) * progress.ground;
-    if (reach < 0.01) return;
-    if (!this.project(0, TREE_BASE_Y, 0, false)) return;
-    const ctx = this.ctx;
-    const x = this.projX / this.dpr;
-    const y = this.projY / this.dpr;
-    const rx = GROUND_RADIUS * reach * this.unitPx;
-    const ry = rx * SIN_T * 1.15;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1, ry / rx);
-    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-    grad.addColorStop(0, `rgba(36, 50, 80, ${0.55 * progress.ground})`);
-    grad.addColorStop(0.6, `rgba(26, 36, 60, ${0.35 * progress.ground})`);
-    grad.addColorStop(1, 'rgba(19, 26, 46, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private collectGround(progress: Readonly<SceneProgress>): void {
-    const presence = progress.ground;
-    if (presence < 0.01) return;
-    const t = progress.sprout;
+    const grid = this.grid;
     const a = this.atlas;
-    const list = this.list;
-
-    // Ripples on the ground plane.
-    const ripple = a.charId('~');
-    const rippleColor = a.colorId('#9FDFFF');
-    for (let ring = 0; ring < RIPPLE_COUNT; ring++) {
-      const alpha = rippleAlpha(t, ring) * presence;
-      if (alpha <= 0.01) continue;
-      const radius = rippleRadius(t, ring) * GROUND_RADIUS * 0.85;
-      const pts = Math.max(24, Math.round(radius * 0.6));
-      for (let i = 0; i < pts; i++) {
-        const ang = (i / pts) * Math.PI * 2;
-        if (!this.project(Math.cos(ang) * radius, TREE_BASE_Y, Math.sin(ang) * radius, false)) continue;
-        const id = a.sprite(ripple, rippleColor, glyphPx(4.2 * this.projScale), 1);
-        list.push(this.projX, this.projY, this.projDepth + 200, alpha * 0.85, id, true);
+    const [col, groundRow] = this.footCell();
+    const head = a.colorId(DROP_COLORS[0]);
+    const trail = a.colorId(DROP_COLORS[1]);
+    if (t < DROP_END) {
+      const row = Math.round(dropFall(t) * groundRow);
+      grid.plot(col, row, 1, a.charId('@'), head, 1, 2, KIND_OTHER);
+      grid.plot(col - 1, row, 1, a.charId('('), trail, 0.75, 1, KIND_OTHER);
+      grid.plot(col + 1, row, 1, a.charId(')'), trail, 0.75, 1, KIND_OTHER);
+      grid.plot(col, row - 1, 1, a.charId('^'), head, 0.85, 1, KIND_OTHER);
+      // A long thin streak back up to the top of the window.
+      for (let k = 2; k <= row; k++) {
+        const fade = 1 - k / (row + 1);
+        grid.plot(col, row - k, 1, a.charId(k < 6 ? '|' : ':'), trail, 0.15 + 0.6 * fade * fade, k < 6 ? 1 : 0, KIND_OTHER);
       }
+      return;
     }
-
-    const g = this.ground;
-    for (let i = 0; i < g.count; i++) {
-      const r01 = g.r01[i];
-      const reveal = groundReveal(t, r01);
-      if (reveal <= 0.01) continue;
-      const blade = g.blade[i];
-      let alpha = reveal * presence * (1 - 0.85 * Math.pow(r01, 2.5));
-      let y = TREE_BASE_Y;
-      let x = g.x[i];
-      let size = g.size[i];
-      let colorId: number;
-      if (blade > 0) {
-        const grow = grassGrowth(t, r01);
-        if (grow <= 0.01) continue;
-        y += blade * grow * 0.6;
-        x += Math.sin(this.elapsed * 1.2 + g.phase[i]) * 0.5 * grow;
-        size *= 0.4 + 0.6 * grow;
-        alpha *= 0.85;
-        colorId = this.grassColorIds[g.color[i]];
-      } else {
-        alpha *= 0.7;
-        colorId = this.soilColorIds[g.color[i]];
-      }
-      if (!this.project(x, y, g.z[i], false)) continue;
-      const id = a.sprite(this.groundGlyphIds[g.glyph[i]], colorId, glyphPx(size * this.projScale), 0);
-      // The ground lies under everything standing on it.
-      list.push(this.projX, this.projY, this.projDepth + 200, alpha, id, false);
+    // Splash: droplets thrown up and out, falling back.
+    const tau = (t - DROP_END) * SPROUT_SECONDS;
+    const fade = 1 - smoothstep(0, 0.16, t - DROP_END);
+    const x0 = (col + 0.5) * grid.cw;
+    const y0 = (groundRow + 0.5) * grid.ch;
+    for (let i = 0; i < 12; i++) {
+      const ang = Math.PI * (0.1 + 0.8 * (i / 11));
+      const v = this.height * (0.16 + 0.07 * ((i * 7) % 3));
+      const x = x0 + Math.cos(ang) * v * tau * 0.9;
+      const y = Math.min(y0, y0 - Math.sin(ang) * v * tau + 0.9 * this.height * tau * tau);
+      grid.plotAt(x, y, 1, a.charId(i % 3 === 0 ? "'" : '.'), trail, 0.9 * fade, 1, KIND_OTHER);
     }
   }
 
-  private collectSprout(progress: Readonly<SceneProgress>): void {
+  private plotSprout(progress: Readonly<SceneProgress>): void {
     const grow = sproutGrowth(progress.sprout);
     const alpha = progress.ground * (1 - smoothstep(0, 0.14, progress.growth));
     if (grow <= 0.01 || alpha <= 0.01) return;
+    const grid = this.grid;
     const a = this.atlas;
-    // Soft glow around the sprout.
-    if (this.project(0, TREE_BASE_Y + SPROUT_HEIGHT * 0.5 * grow, 0, false)) {
-      const ctx = this.ctx;
-      const x = this.projX / this.dpr;
-      const y = this.projY / this.dpr;
-      const r = SPROUT_HEIGHT * 1.6 * this.unitPx;
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
-      glow.addColorStop(0, `rgba(124, 224, 163, ${0.28 * alpha * Math.min(1, grow)})`);
-      glow.addColorStop(1, 'rgba(124, 224, 163, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (const s of this.sprout) {
-      const y = TREE_BASE_Y + (s.y - TREE_BASE_Y) * grow;
-      if (!this.project(s.x * Math.min(1, grow), y, s.z * Math.min(1, grow), true)) continue;
-      const id = a.sprite(a.charId(s.char), a.colorId(s.color), glyphPx(s.size * this.projScale * (0.5 + 0.5 * Math.min(1, grow))), 1);
-      this.list.push(this.projX, this.projY, this.projDepth, alpha, id, false);
-    }
-  }
-
-  // ---------- Step 2: tree, sweep, baubles ----------
-
-  private themeShades(theme: ColorThemeId): number[] {
-    let ids = this.shadeColorIds.get(theme);
-    if (!ids) {
-      const { inner, outer } = COLOR_THEMES[theme];
-      ids = [];
-      for (let i = 0; i < SHADE_LEVELS; i++) ids.push(this.atlas.colorId(mixHex(inner, outer, i / (SHADE_LEVELS - 1))));
-      this.shadeColorIds.set(theme, ids);
-      this.outerColorIds.set(theme, this.atlas.colorId(mixHex(outer, '#FFFFFF', 0.35)));
-    }
-    return ids;
-  }
-
-  private drawTreeHalo(progress: Readonly<SceneProgress>, theme: ColorThemeId): void {
-    const presence = progress.tree * smoothstep(0, 0.7, progress.growth);
-    if (presence < 0.01) return;
-    const ctx = this.ctx;
-    const [r, g, b] = hexToRgb(COLOR_THEMES[theme].outer);
-    const x = this.cx;
-    const y = this.cy - 10 * this.unitPx;
-    const radius = TREE_HEIGHT * 0.62 * this.unitPx;
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.07 * presence})`);
-    grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  }
-
-  private collectTree(progress: Readonly<SceneProgress>, theme: ColorThemeId): void {
-    const presence = progress.tree;
-    if (presence < 0.01) return;
-    const g = progress.growth;
-    const growing = g < 1;
-    const shades = this.themeShades(theme);
-    const p = this.tree;
-    const a = this.atlas;
-    const list = this.list;
-    const t = this.elapsed;
-    const n = Math.min(this.treeCount, p.count);
-    const cosR = Math.cos(this.rotY);
-    const sinR = Math.sin(this.rotY);
-    const fov = this.fov;
-    const dpr = this.dpr;
-    const cx = this.cx;
-    const cy = this.cy;
-
-    for (let i = 0; i < n; i++) {
-      const hN = p.h[i];
-      const reveal = growing ? foliageReveal(g, hN) : 1;
-      if (reveal <= 0.01) continue;
-      let shade = p.shade[i];
-      let x = p.x[i];
-      let z = p.z[i];
-      const y = p.y[i];
-      // Wind: branch tips move most, the trunk not at all.
-      if (p.trunk[i] === 0) {
-        const w = 0.9 * shade * (0.4 + hN);
-        x += Math.sin(t * 1.3 + p.phase[i] + hN * 2) * w;
-        z += Math.cos(t * 1.05 + p.phase[i] * 1.3) * w * 0.7;
+    const [col, groundRow] = this.footCell();
+    const n = SPROUT_ART.length;
+    const shown = Math.min(n, Math.ceil(grow * n));
+    for (let k = 0; k < shown; k++) {
+      // k counts rows from the stem up.
+      const art = SPROUT_ART[n - 1 - k];
+      const row = groundRow - 1 - k;
+      const color = k === 0 ? a.colorId(SPROUT_STEM_COLOR) : a.colorId(SPROUT_COLORS[Math.min(SPROUT_COLORS.length - 1, n - 1 - k)]);
+      const start = col - Math.floor(art.length / 2);
+      for (let j = 0; j < art.length; j++) {
+        grid.plot(start + j, row, 2, a.charId(art[j]), color, alpha, 1, KIND_OTHER);
       }
-      if (reveal < 1) {
-        // Freshly reached by the sweep: slightly outside, lighter, smaller.
-        const out = 1 + (1 - reveal) * 0.25;
-        x *= out;
-        z *= out;
-        shade = Math.min(1, shade + (1 - reveal) * 0.8);
-      }
-      const rx = x * cosR - z * sinR;
-      const rz1 = x * sinR + z * cosR;
-      const front = rz1 / TREE_MAX_RADIUS;
-      // Deep inside and on the far side: hidden behind the near foliage, not worth a draw call.
-      if (front < -0.15 && shade < 0.45 && p.trunk[i] === 0) continue;
-      const ry = y * COS_T - rz1 * SIN_T;
-      const depth = CAM_DIST - (y * SIN_T + rz1 * COS_T);
-      const scale = (fov / depth) * dpr;
-      const light = 0.42 + 0.58 * Math.min(1, Math.max(0, front * 0.5 + 0.5));
-      let alpha: number;
-      let colorId: number;
-      let glow = 0;
-      if (p.trunk[i] === 1) {
-        colorId = this.trunkColorIds[Math.min(2, Math.floor(shade * 3))];
-        alpha = 0.9 * light;
-      } else if (p.snow[i] === 1) {
-        colorId = this.snowTipColorId;
-        alpha = 0.85 * light;
-      } else {
-        const level = Math.min(SHADE_LEVELS - 1, Math.floor(shade * SHADE_LEVELS));
-        colorId = shades[level];
-        alpha = (0.6 + 0.4 * shade) * light;
-        if (level >= 7) glow = 1;
-      }
-      alpha *= reveal * presence;
-      if (alpha < 0.04) continue;
-      const size = p.size[i] * scale * (0.5 + 0.5 * reveal);
-      const id = a.sprite(this.treeGlyphIds[p.glyph[i]], colorId, glyphPx(size), glow);
-      list.push((cx + rx * (fov / depth)) * dpr, (cy - ry * (fov / depth)) * dpr, depth, alpha, id, false);
     }
   }
 
-  private collectOrnaments(progress: Readonly<SceneProgress>): void {
+  // ---------- Step 2: baubles, sweep ----------
+
+  private plotOrnaments(progress: Readonly<SceneProgress>): void {
     if (progress.tree < 0.01 || progress.growth <= 0) return;
+    const grid = this.grid;
     const a = this.atlas;
-    const color = a.colorId(ORNAMENT_COLOR);
+    const dark = a.colorId(ORNAMENT_COLOR);
+    const light = a.colorId(ORNAMENT_LIGHT);
     const total = this.ornaments.length;
     for (const o of this.ornaments) {
       const pop = ornamentReveal(progress.growth, o.order, total);
       if (pop <= 0.01) continue;
-      if (!this.project(o.x, o.y, o.z, true)) continue;
-      const front = Math.min(1, Math.max(0, this.projFront / TREE_MAX_RADIUS * 0.5 + 0.5));
-      const alpha = Math.min(1, pop) * progress.tree * (0.5 + 0.5 * front);
-      const px = 5.2 * this.projScale * pop;
-      this.list.push(this.projX, this.projY, this.projDepth - 2, alpha, a.ball(color, glyphPx(px)), false);
+      if (!this.cam.project(o.x, o.y, o.z, true)) continue;
+      const col = Math.floor(this.cam.sx / grid.cw);
+      const row = Math.floor(this.cam.sy / grid.ch);
+      const depth = this.cam.depth - 7;
+      const alpha = Math.min(1, pop) * progress.tree;
+      if (pop < 0.6) {
+        grid.plot(col, row, depth, a.charId('o'), dark, alpha, 1, KIND_OTHER);
+        continue;
+      }
+      // A ball of 2 x 2 cells (cells are taller than wide), lit on its upper left.
+      if (!grid.plot(col, row, depth, a.charId('@'), light, alpha, 1, KIND_OTHER)) continue;
+      grid.plot(col + 1, row, depth, a.charId('@'), dark, alpha, 1, KIND_OTHER);
+      if (pop > 0.85) {
+        grid.plot(col, row + 1, depth, a.charId('@'), dark, alpha, 1, KIND_OTHER);
+        grid.plot(col + 1, row + 1, depth, a.charId('@'), dark, alpha * 0.85, 1, KIND_OTHER);
+      }
     }
   }
 
-  /** The glowing ring that climbs the tree in a spiral while the foliage forms. */
-  private collectSweep(progress: Readonly<SceneProgress>, theme: ColorThemeId): void {
+  /** The pastel ring that climbs the tree while the foliage forms under it, with rising sparks. */
+  private plotSweep(progress: Readonly<SceneProgress>): void {
     const glow = sweepGlow(progress.growth) * progress.tree;
     if (glow <= 0.01) return;
-    this.themeShades(theme);
+    const grid = this.grid;
+    const cam = this.cam;
     const a = this.atlas;
-    const outer = this.outerColorIds.get(theme)!;
-    const white = a.colorId('#F4FFF8');
-    const star = a.charId('*');
-    const plus = a.charId('+');
-    const dot = a.charId('.');
-    const front = sweepHeight(progress.growth);
-    const head = progress.growth * Math.PI * 2 * 6;
     const shape = this.shape;
-    const radiusAt = (y: number, ang: number) => Math.max(shape.radiusAt(y, ang), shape.trunkRadius) * 1.12 + 3;
-
-    const trail = 64;
-    for (let strand = 0; strand < 2; strand++) {
-      for (let k = 0; k < trail; k++) {
-        const h = Math.min(1, front) - k * 0.0065;
-        if (h < 0) break;
-        const y = TREE_BASE_Y + h * TREE_HEIGHT;
-        const ang = head + strand * Math.PI - k * 0.16;
-        const r = radiusAt(y, ang);
-        if (!this.project(Math.cos(ang) * r, y, Math.sin(ang) * r, true)) continue;
-        const fade = Math.pow(1 - k / trail, 1.6);
-        const glyph = k < 3 ? star : k < 22 ? plus : dot;
-        const color = k < 8 ? white : outer;
-        const id = a.sprite(glyph, color, glyphPx((k < 3 ? 6 : 4.5) * this.projScale), 2);
-        this.list.push(this.projX, this.projY, this.projDepth, glow * fade, id, true);
+    const y = TREE_BASE_Y + Math.min(1, sweepHeight(progress.growth)) * TREE_HEIGHT;
+    const ringR = (ang: number) => Math.max(shape.radiusAt(y, ang), shape.trunkRadius) * 1.16 + 5;
+    const colors = SWEEP_PALETTE.map((c) => a.colorId(c));
+    const bar = a.charId('=');
+    const full = a.charId('@');
+    const dots = a.charId(':');
+    const rowWorld = grid.ch / cam.unitPx;
+    const rMax = ringR(0);
+    const n = Math.max(24, Math.ceil(((2 * Math.PI * rMax * cam.unitPx) / grid.cw) * 1.3));
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2;
+      const r = ringR(ang);
+      const color = colors[Math.floor((ang / (Math.PI * 2)) * 12 + this.elapsed * 1.5) % colors.length];
+      for (const k of [-1, 0, 1]) {
+        if (!cam.project(Math.cos(ang) * r, y + k * rowWorld * 0.95, Math.sin(ang) * r, true)) continue;
+        const outer = k !== 0;
+        const char = outer ? bar : cam.front > 0 ? full : dots;
+        grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, glow * (outer ? 0.85 : 1), 1, KIND_OTHER);
       }
     }
-    // The ring itself at the sweep front.
-    const y = TREE_BASE_Y + Math.min(1, front) * TREE_HEIGHT;
-    const pts = 44;
-    for (let i = 0; i < pts; i++) {
-      const ang = (i / pts) * Math.PI * 2;
-      const r = radiusAt(y, ang);
-      if (!this.project(Math.cos(ang) * r, y, Math.sin(ang) * r, true)) continue;
-      const id = a.sprite(dot, outer, glyphPx(4.5 * this.projScale), 2);
-      this.list.push(this.projX, this.projY, this.projDepth, glow * 0.55, id, true);
+    // Sparks rise from the ring and fade.
+    const spark = a.colorId(SPARK_COLOR);
+    for (const s of this.sparks) {
+      const life = (this.elapsed * s.speed + s.phase) % 1;
+      const sy = y + life * 0.22 * TREE_HEIGHT;
+      const r = rMax * s.reach * (1 - 0.7 * life);
+      const ang = s.angle + this.elapsed * 0.4;
+      if (!cam.project(Math.cos(ang) * r, sy, Math.sin(ang) * r, true)) continue;
+      const char = a.charId(life < 0.25 ? '+' : life < 0.6 ? ':' : '.');
+      grid.plotAt(cam.sx, cam.sy, cam.depth, char, spark, glow * (1 - life), 1, KIND_OTHER);
     }
   }
 
   // ---------- Step 3 ----------
 
-  private drawTopStar(progress: Readonly<SceneProgress>): void {
+  /** The star on the tip, in glyphs: a bright core and dotted rays, longer while it flashes. */
+  private plotTopStar(progress: Readonly<SceneProgress>): void {
     const tip = this.shape.tip();
-    if (!this.project(tip.x, TREE_TOP_Y + 9, tip.z, true)) return;
+    if (!this.cam.project(tip.x, TREE_TOP_Y + 6, tip.z, true)) return;
+    const grid = this.grid;
+    const a = this.atlas;
+    const c0 = Math.floor(this.cam.sx / grid.cw);
+    const r0 = Math.floor(this.cam.sy / grid.ch);
     const appear = smoothstep(0, 1, progress.star);
     const flash = progress.starFlash;
-    const ctx = this.lctx;
-    const x = this.projX;
-    const y = this.projY;
-    const r = 8 * this.projScale * appear * (1 + 0.45 * flash);
-    if (r < 0.5) return;
-    const color = mixHex(STAR_COLOR, '#FFFFFF', flash * 0.8);
+    const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.2);
+    const core = a.colorId(flash > 0.3 ? '#FFFFFF' : STAR_CORE);
+    const ray = a.colorId(STAR_RAY);
+    const dim = a.colorId(STAR_DIM);
+    const put = (dc: number, dr: number, c: string, color: number, alpha: number, glow: number) =>
+      grid.plot(c0 + dc, r0 + dr, 0, a.charId(c), color, alpha * appear, glow, KIND_OTHER);
 
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    // Halo.
-    const halo = r * (3 + 3 * flash);
-    const hg = ctx.createRadialGradient(x, y, 0, x, y, halo);
-    hg.addColorStop(0, `rgba(255, 232, 163, ${(0.3 + 0.45 * flash) * appear})`);
-    hg.addColorStop(1, 'rgba(255, 232, 163, 0)');
-    ctx.fillStyle = hg;
-    ctx.fillRect(x - halo, y - halo, halo * 2, halo * 2);
-    // Cross rays.
-    const ray = r * (2.3 + 3.6 * flash);
-    const width = Math.max(1, r * (0.1 + 0.06 * flash));
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const) {
-      const lg = ctx.createLinearGradient(x, y, x + dx * ray, y + dy * ray);
-      lg.addColorStop(0, `rgba(255, 244, 214, ${(0.75 + 0.25 * flash) * appear})`);
-      lg.addColorStop(1, 'rgba(255, 244, 214, 0)');
-      ctx.fillStyle = lg;
-      if (dx !== 0) ctx.fillRect(x, y - width / 2, dx * ray, width);
-      else ctx.fillRect(x - width / 2, y, width, dy * ray);
+    // Core.
+    put(-1, -1, '*', core, 0.9, 1);
+    put(0, -1, '@', core, 1, 1);
+    put(1, -1, '*', core, 0.9, 1);
+    for (let dc = -2; dc <= 2; dc++) put(dc, 0, Math.abs(dc) === 2 ? '#' : '@', core, 1, dc === 0 ? 2 : 1);
+    put(-1, 1, '*', core, 0.9, 1);
+    put(0, 1, '@', core, 1, 1);
+    put(1, 1, '*', core, 0.9, 1);
+
+    // Rays: rows are taller than columns, so horizontal rays get more cells.
+    const grow = appear * (1 + 0.9 * flash);
+    const up = Math.round((6 + pulse) * grow);
+    const down = Math.round(3 * grow);
+    const side = Math.round((10 + 2 * pulse) * grow);
+    for (let k = 2; k <= up + 1; k++) put(0, -k, '|', ray, 1 - (k - 2) / (up + 1), 1);
+    for (let k = 2; k <= down + 1; k++) put(0, k, '|', ray, 0.8 - (k - 2) / (down + 2), 1);
+    for (let k = 3; k <= side + 2; k++) {
+      const fade = 1 - (k - 3) / (side + 1);
+      const c = k % 2 === 0 ? '-' : k > side - 1 ? '.' : '-';
+      put(k, 0, c, ray, fade, 1);
+      put(-k, 0, c, ray, fade, 1);
     }
-    // Five-pointed star.
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = appear;
-    ctx.shadowColor = STAR_COLOR;
-    ctx.shadowBlur = r * (0.8 + flash);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const rr = i % 2 === 0 ? r : r * 0.45;
-      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-      const px = x + Math.cos(ang) * rr;
-      const py = y + Math.sin(ang) * rr;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    const diag = Math.round(2 * grow);
+    for (let k = 1; k <= diag; k++) {
+      const alpha = 0.85 - 0.25 * k;
+      put(1 + k, -1 - k, '/', dim, alpha, 1);
+      put(-1 - k, -1 - k, '\\', dim, alpha, 1);
+      put(1 + k, 1 + k, '\\', dim, alpha, 1);
+      put(-1 - k, 1 + k, '/', dim, alpha, 1);
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    // A few glints around it.
+    for (let i = 0; i < 6; i++) {
+      const tw = Math.sin(this.elapsed * (1.3 + i * 0.4) + i * 2.1);
+      if (tw < 0.2) continue;
+      const ang = i * 1.047 + 0.5;
+      put(Math.round(Math.cos(ang) * 6 * grow), Math.round(Math.sin(ang) * 3.2 * grow), ':', dim, tw * 0.8, 0);
+    }
   }
 
-  // ---------- Steps 4-6 placeholders (G4 replaces them) ----------
+  // ---------- Step 4 ----------
 
-  private collectPlaceholders(progress: Readonly<SceneProgress>): void {
+  /** The light string: colored bulbs winding down from the star, hidden where it passes behind. */
+  private plotLights(progress: Readonly<SceneProgress>): void {
+    const shown = progress.lights;
+    if (shown <= 0.002 || progress.tree < 0.01) return;
+    const grid = this.grid;
+    const cam = this.cam;
     const a = this.atlas;
-    const push = (p: GlyphParticle, x: number, y: number, z: number, spin: boolean, alpha: number, size: number, color: string, lighter: boolean) => {
-      if (alpha <= 0.02 || !this.project(x, y, z, spin)) return;
-      const id = a.sprite(a.charId(p.char), a.colorId(color), glyphPx(size * 0.55 * this.projScale), lighter ? 2 : 0);
-      this.list.push(this.projX, this.projY, this.projDepth, alpha, id, lighter);
-    };
-    if (progress.lights > 0.01) {
-      for (const p of this.lightsParticles) {
-        const t = p.t ?? 0;
-        const l = smoothstep(0, 1, (progress.lights - (1 - t) * 0.78) / 0.22);
-        const twinkle = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(this.elapsed * 3 + p.phase));
-        push(p, p.x, p.y, p.z, true, (p.alpha ?? 1) * l * twinkle, p.baseSize * 1.8 * (0.7 + 0.3 * l), LIGHT_PALETTE[(p.paletteIndex ?? 0) % LIGHT_PALETTE.length], true);
+    const colors = LIGHT_PALETTE.map((c) => a.colorId(c));
+    const bulb = a.charId('@');
+    const wire = a.charId('o');
+    const rowWorld = grid.ch / cam.unitPx;
+    const n = Math.ceil(((LIGHT_TURNS * 2 * Math.PI * 0.55 * TREE_MAX_RADIUS * cam.unitPx) / grid.cw) * 1.3);
+    const last = Math.floor(shown * n);
+    for (let k = 0; k <= last; k++) {
+      const s = k / n;
+      const p = lightStringPoint(this.shape, s);
+      const f = (s * LIGHT_TURNS * BULBS_PER_TURN) % 1;
+      const center = f > 0.25 && f < 0.75;
+      const tw = 0.8 + 0.2 * Math.sin(this.elapsed * 2 + p.color * 1.7 + Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN));
+      for (const dy of [0, -0.95]) {
+        if (!cam.project(p.x, p.y + dy * rowWorld, p.z, true)) continue;
+        grid.plotAt(cam.sx, cam.sy, cam.depth - 4, center ? bulb : wire, colors[p.color], tw, 1, KIND_OTHER);
       }
     }
+    // The head of the string, while it is still winding down: a small sparkle.
+    if (shown < 1) {
+      const p = lightStringPoint(this.shape, shown);
+      if (!cam.project(p.x, p.y, p.z, true) || cam.front < -0.3 * TREE_MAX_RADIUS) return;
+      const c0 = Math.floor(cam.sx / grid.cw);
+      const r0 = Math.floor(cam.sy / grid.ch);
+      const hot = a.colorId('#FFF3B0');
+      const put = (dc: number, dr: number, c: string, alpha: number, glow: number) =>
+        grid.plot(c0 + dc, r0 + dr, 0, a.charId(c), hot, alpha, glow, KIND_OTHER);
+      put(0, 0, '*', 1, 2);
+      for (const d of [1, 2, 3]) {
+        put(d, 0, d === 3 ? '.' : '-', 1 - d * 0.25, 1);
+        put(-d, 0, d === 3 ? '.' : '-', 1 - d * 0.25, 1);
+      }
+      put(0, -1, '|', 0.8, 1);
+      put(0, 1, '|', 0.8, 1);
+    }
+  }
+
+  // ---------- Steps 5-7 placeholders (G4 replaces them) ----------
+
+  private plotPlaceholders(progress: Readonly<SceneProgress>): void {
+    const grid = this.grid;
+    const a = this.atlas;
+    const cam = this.cam;
+    const put = (p: GlyphParticle, x: number, y: number, z: number, spin: boolean, alpha: number) => {
+      if (alpha <= 0.02 || !cam.project(x, y, z, spin)) return;
+      grid.plotAt(cam.sx, cam.sy, cam.depth, a.charId(p.char), a.colorId(p.color), alpha, p.glow && p.glow > 0.5 ? 1 : 0, KIND_OTHER);
+    };
     if (progress.gifts > 0.01) {
       const g = smoothstep(0, 1, progress.gifts);
-      for (const p of this.giftsParticles) {
-        push(p, p.x * 1.5, p.y - (1 - g) * 20, p.z * 1.5, true, (p.alpha ?? 0.85) * g, p.baseSize * (0.65 + 0.35 * g), p.color, false);
-      }
+      for (const p of this.giftsParticles) put(p, p.x * 1.5, p.y - (1 - g) * 20, p.z * 1.5, true, (p.alpha ?? 0.85) * g);
     }
     if (progress.aurora > 0.01) {
       const au = smoothstep(0, 1, progress.aurora);
       for (const p of this.auroraParticles) {
         const y = p.y + Math.sin(this.elapsed * 1.9 + p.phase) * 16;
         const z = p.z + Math.cos(this.elapsed * 1.4 + p.phase) * 14;
-        push(p, p.x, y, z, false, (p.alpha ?? 0.6) * au * (0.62 + 0.38 * Math.sin(this.elapsed * 2.4 + p.phase)), p.baseSize, p.color, true);
+        put(p, p.x, y, z, false, (p.alpha ?? 0.6) * au * (0.62 + 0.38 * Math.sin(this.elapsed * 2.4 + p.phase)));
       }
+    }
+    if (progress.sky > 0.01) {
+      const level = smoothstep(0, 1, progress.sky);
+      const cx = this.width * 0.32;
+      const cy = this.height * 0.2;
+      const pts = SKY_PLACEHOLDER.map(([dx, dy]) => [cx + dx * this.width, cy + dy * this.width] as const);
+      const white = a.colorId('#E0F2FE');
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [x0, y0] = pts[i];
+        const [x1, y1] = pts[i + 1];
+        const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / grid.cw);
+        for (let k = 1; k < steps; k++) {
+          grid.plotAt(x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps, SKY_DEPTH - 2, a.charId('.'), white, 0.5 * level, 0, KIND_OTHER);
+        }
+      }
+      for (const [x, y] of pts) grid.plotAt(x, y, SKY_DEPTH - 3, a.charId('*'), white, level, 1, KIND_OTHER);
     }
   }
 
   // ---------- Drawing ----------
 
-  private drawList(): void {
-    const list = this.list;
-    list.sort();
+  /** Draws every written cell into the glyph layer; returns the number of tree cells. */
+  private drawGrid(): number {
+    const grid = this.grid;
     const ctx = this.lctx;
     const a = this.atlas;
-    const img = a.source();
-    const { sx, sy, sw, sh } = a;
-    let lighter = 0;
-    ctx.globalCompositeOperation = 'source-over';
-    for (let k = 0; k < list.n; k++) {
-      const i = list.order[k];
-      const id = list.sprite[i];
-      const l = list.lighter[i];
-      if (l !== lighter) {
-        ctx.globalCompositeOperation = l ? 'lighter' : 'source-over';
-        lighter = l;
-      }
-      ctx.globalAlpha = list.alpha[i];
-      const w = sw[id];
-      const h = sh[id];
-      ctx.drawImage(img, sx[id], sy[id], w, h, list.x[i] - w / 2, list.y[i] - h / 2, w, h);
+    const { cols, used, char, color, alpha, glow, kind, overGround } = grid;
+    const px = this.px;
+    // Sprites first: any sprite made this frame is missing from an older snapshot of the atlas.
+    if (this.spriteIds.length < grid.n) this.spriteIds = new Int32Array(used.length);
+    const ids = this.spriteIds;
+    let tree = 0;
+    for (let k = 0; k < grid.n; k++) {
+      const i = used[k];
+      if (kind[i] === KIND_TREE) tree++;
+      ids[k] = a.sprite(char[i], color[i], px, glow[i]);
     }
-    ctx.globalCompositeOperation = 'source-over';
+    const img = a.source();
+    const dcw = grid.cw * this.dpr;
+    const dch = grid.ch * this.dpr;
+    let current = 1;
     ctx.globalAlpha = 1;
+    for (let k = 0; k < grid.n; k++) {
+      const id = ids[k];
+      if (id < 0) continue;
+      const i = used[k];
+      const col = i % cols;
+      const row = (i - col) / cols;
+      if (overGround[i]) ctx.clearRect(col * dcw, row * dch, dcw + 1, dch + 1);
+      const al = alpha[i];
+      if (al !== current) {
+        ctx.globalAlpha = al;
+        current = al;
+      }
+      const w = a.sw[id];
+      const h = a.sh[id];
+      ctx.drawImage(img, a.sx[id], a.sy[id], w, h, (col + 0.5) * dcw - w / 2, (row + 0.5) * dch - h / 2, w, h);
+    }
+    ctx.globalAlpha = 1;
+    return tree;
   }
 
   /**
@@ -942,35 +859,13 @@ export class AsciiRenderer {
     s.drawImage(this.bloom, 0, 0, this.bloomSmall.width, this.bloomSmall.height);
     const ctx = this.ctx;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.3;
+    ctx.globalAlpha = 0.22;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.bloom, 0, 0, this.canvas.width, this.canvas.height);
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha = 0.26;
     ctx.drawImage(this.bloomSmall, 0, 0, this.canvas.width, this.canvas.height);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-  }
-
-  private renderSkyPlaceholder(level: number): void {
-    const ctx = this.ctx;
-    const cx = this.width * 0.32;
-    const cy = this.height * 0.2;
-    const pts = SKY_PLACEHOLDER.map(([dx, dy]) => [cx + dx * this.width, cy + dy * this.width] as const);
-    const a = smoothstep(0, 1, level);
-    ctx.save();
-    ctx.globalAlpha = 0.5 * a;
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-    ctx.stroke();
-    ctx.globalAlpha = a;
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `600 12px ${GLYPH_FONT_FAMILY}`;
-    for (const [x, y] of pts) ctx.fillText('*', x, y);
-    ctx.restore();
   }
 
   public destroy(): void {

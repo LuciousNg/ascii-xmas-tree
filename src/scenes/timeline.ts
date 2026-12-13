@@ -100,7 +100,9 @@ const ORNAMENT_POP = 0.07;
 
 /** Height of the sweep front, as a fraction of the tree height (ends past 1). */
 export function sweepHeight(g: number): number {
-  return smoothstep(0, SWEEP_END, g) * (1 + REVEAL_BAND);
+  // Nearly steady climb: eases in and out only at the ends.
+  const x = clamp01(g / SWEEP_END);
+  return (0.75 * x + 0.25 * smoothstep(0, 1, x)) * (1 + REVEAL_BAND);
 }
 
 /** Foliage at normalized height hN (0 ground, 1 tip): 0 before the sweep, 1 after. */

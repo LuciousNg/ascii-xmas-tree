@@ -80,7 +80,7 @@ export class DebugPanel {
 
     const lines = [
       `FPS: ${info.fps.toFixed(0)} (${info.frameMs.toFixed(1)} ms/khung)`,
-      `Hạt cây: ${info.treeParticles}/${info.treeParticlesMax} (sàn ${info.treeParticlesFloor})`,
+      `Ô chữ cây: ${info.treeParticles}/${info.treeParticlesMax} (sàn ${info.treeParticlesFloor})`,
       `Bước hiện tại: ${info.state}`,
       `Còn khóa: ${Math.ceil(info.lockMs)} ms`,
       `Số tay: ${info.handCount}`,

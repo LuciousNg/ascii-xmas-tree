@@ -1,40 +1,31 @@
-import { GlyphParticle } from '../types';
-import { TreeShape } from './treeLayer';
+// Step 4: the string of lights that winds down the tree from the star.
 
-// Placeholder for step 4 until G4: bulbs on a spiral over the tree surface.
-export const LIGHT_PALETTE = ['#FF4D6D', '#FFD166', '#4CC9F0', '#B388FF', '#FF9F1C'] as const;
+import { TreeShape, Vec3 } from './treeLayer';
 
-const LIGHT_CHARS = ['o', '*', 'o', '+'] as const;
+/** Bulb colors: far apart in hue so neighbors never look alike. */
+export const LIGHT_PALETTE = ['#4C7DFF', '#A05CFF', '#FF5FA8', '#FF9A3C', '#FFE14D', '#3FE0C8', '#7CFF6B'] as const;
+export const LIGHT_TURNS = 5.5;
+/** Bulbs per turn of the string; each bulb is a run of a few cells in one color. */
+export const BULBS_PER_TURN = 22;
 
-export function createLightsParticles(shape: TreeShape): GlyphParticle[] {
-  const particles: GlyphParticle[] = [];
-  const count = 120;
-  const turns = 5.5;
-  const low = shape.foliageBottomY + 0.03 * shape.height;
-  const high = shape.topY - 0.04 * shape.height;
+export interface LightPoint extends Vec3 {
+  /** Angle in the tree's own frame. */
+  angle: number;
+  /** Index into LIGHT_PALETTE. */
+  color: number;
+}
 
-  for (let i = 0; i < count; i++) {
-    // t = 1 at the top: the string starts at the star.
-    const t = 1 - i / (count - 1);
-    const y = low + t * (high - low);
-    const angle = (1 - t) * Math.PI * 2 * turns;
-    const p = shape.surfacePoint(y, angle, 1.03);
-    const paletteIndex = i % LIGHT_PALETTE.length;
-    particles.push({
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      char: LIGHT_CHARS[i % LIGHT_CHARS.length],
-      color: LIGHT_PALETTE[paletteIndex],
-      baseSize: 7,
-      group: 'lights',
-      phase: i * 0.65,
-      alpha: 0.95,
-      glow: 0.95,
-      t,
-      paletteIndex,
-    });
-  }
-
-  return particles;
+/**
+ * Point on the string at s (0 at the star, 1 at the lowest tier), just outside the foliage.
+ * The string turns LIGHT_TURNS times on the way down.
+ */
+export function lightStringPoint(shape: TreeShape, s: number): LightPoint {
+  const high = shape.topY - 0.05 * shape.height;
+  const low = shape.foliageBottomY + 0.05 * shape.height;
+  // Slower near the top, where the tree is narrow, so turns are evenly spaced on the surface.
+  const y = high - Math.pow(s, 0.85) * (high - low);
+  const angle = s * LIGHT_TURNS * Math.PI * 2;
+  const p = shape.surfacePoint(y, angle, 1.05);
+  const bulb = Math.floor(s * LIGHT_TURNS * BULBS_PER_TURN);
+  return { ...p, angle, color: bulb % LIGHT_PALETTE.length };
 }

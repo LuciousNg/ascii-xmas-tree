@@ -35,21 +35,21 @@
   --color-success: var(--color-live);
 
   /* Glass */
-  --glass: oklch(20% 0.02 250 / 0.58);
+  --glass: oklch(24% 0.012 250 / 0.34);
   --glass-strong: oklch(16% 0.02 250 / 0.82);
   --glass-solid: oklch(17% 0.018 250);
   --glass-fill: oklch(100% 0 0 / 0.06);
   --glass-fill-hover: oklch(100% 0 0 / 0.11);
   --glass-track: oklch(100% 0 0 / 0.09);
-  --glass-line: oklch(100% 0 0 / 0.12);
+  --glass-line: oklch(100% 0 0 / 0.09);
   --glass-line-strong: oklch(100% 0 0 / 0.24);
-  --glass-blur: blur(18px) saturate(140%);
+  --glass-blur: blur(22px) saturate(160%);
   --color-scrim: oklch(8% 0.012 250 / 0.6);
   --color-rule: var(--glass-line);
 
   /* Depth */
-  --edge-light: inset 0 1px 0 oklch(100% 0 0 / 0.1);
-  --shadow-float: 0 1px 0 oklch(0% 0 0 / 0.35), 0 16px 40px -12px oklch(0% 0 0 / 0.7);
+  --edge-light: inset 0 0 0 1px oklch(100% 0 0 / 0.025);
+  --shadow-float: 0 12px 32px -14px oklch(0% 0 0 / 0.55);
   --shadow-control: 0 1px 2px oklch(0% 0 0 / 0.4);
   --glow-accent: 0 0 14px oklch(86% 0.1 215 / 0.45);
 

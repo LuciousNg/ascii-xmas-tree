@@ -144,7 +144,7 @@ body {
   top: var(--inset-top);
   left: var(--inset-left);
   z-index: var(--z-raised);
-  width: 18rem;
+  width: 16rem;
   transition:
     transform var(--dur-short) var(--ease-out),
     opacity var(--dur-short) var(--ease-out);
@@ -164,7 +164,7 @@ body {
 }
 
 .tab-section {
-  padding: var(--space-md) var(--space-lg);
+  padding: var(--space-sm) var(--space-md);
 }
 
 .tab-section + .tab-section {
@@ -183,7 +183,7 @@ body {
 
 .tab-done {
   margin-top: var(--space-2xs);
-  font: 500 var(--text-lg) / 1.25 var(--font-display);
+  font: 500 var(--text-md) / 1.25 var(--font-display);
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
@@ -191,8 +191,8 @@ body {
 /* Progress tracks. The step track is cut into seven cells, one per step;
    main.ts only scales the fill, the mask draws the cells. */
 .slot {
-  height: 6px;
-  margin-top: var(--space-sm);
+  height: 5px;
+  margin-top: var(--space-xs);
   overflow: clip;
   border-radius: var(--radius-chip);
   background: var(--glass-track);
@@ -225,7 +225,7 @@ body {
 
 .tab-next-name {
   margin-top: var(--space-2xs);
-  font: 500 var(--text-lg) / 1.25 var(--font-display);
+  font: 500 var(--text-md) / 1.25 var(--font-display);
   letter-spacing: -0.01em;
   color: var(--color-accent);
   white-space: nowrap;
@@ -234,13 +234,14 @@ body {
 .tab-next-how {
   margin-top: var(--space-2xs);
   color: var(--color-ink-2);
-  line-height: 1.5;
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
 .tab-note {
   margin-top: var(--space-xs);
   white-space: nowrap;
-  font-size: var(--text-sm);
+  font-size: 0.8125rem;
   color: var(--color-muted);
 }
 
@@ -251,25 +252,28 @@ body {
 .tab-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-xs);
+  gap: 6px;
   padding-inline: var(--space-sm);
 }
 
 .tab-actions .btn {
   justify-content: flex-start;
-  padding: 0 var(--space-sm);
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 var(--space-xs);
+  font-size: 0.8125rem;
 }
 
 .tab-status {
   display: grid;
-  gap: var(--space-2xs);
+  gap: var(--space-3xs);
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: 0.8125rem;
 }
 
 .status-row {
   display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr);
+  grid-template-columns: 4.5rem minmax(0, 1fr);
   gap: var(--space-xs);
 }
 
@@ -750,7 +754,7 @@ body.is-intro .camera-widget {
 
   /* Leaves room on the right for the replay button beside the tab handle. */
   .side-tab {
-    width: min(18rem, 100vw - var(--inset-left) - var(--inset-right) - var(--target) - 44px);
+    width: min(16rem, 100vw - var(--inset-left) - var(--inset-right) - var(--target) - 44px);
   }
 
   .tab-section {
@@ -760,6 +764,10 @@ body.is-intro .camera-widget {
   .tab-actions {
     grid-template-columns: minmax(0, 1fr);
     padding-inline: var(--space-sm);
+  }
+
+  .tab-actions .btn {
+    min-height: var(--target);
   }
 
   .replay-btn {
