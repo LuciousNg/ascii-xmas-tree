@@ -170,6 +170,112 @@ export function findOpenPlusPointing(hands: readonly Hand[], cfg: GestureConfig 
   return -1;
 }
 
+// ---------- Diagnostics (debug panel and recordings) ----------
+
+export interface Diagnosis {
+  ok: boolean;
+  /** Conditions that are not met, in plain words. */
+  failures: string[];
+  info: Record<string, string>;
+}
+
+const FINGER_NAMES = ['cái', 'trỏ', 'giữa', 'áp út', 'út'] as const;
+const f2 = (v: number) => v.toFixed(2);
+
+export function fingerSummary(f: HandFeatures): string {
+  const states = [f.thumb, f.index, f.middle, f.ring, f.pinky];
+  return states.map((s, i) => `${FINGER_NAMES[i]} ${s ? 'duỗi' : 'co'}`).join(', ');
+}
+
+/** Why a hand is not "open"; empty when it is. Mirrors isOpenHand. */
+export function openHandFailures(f: HandFeatures, cfg: GestureConfig = GESTURE_CONFIG): string[] {
+  const out: string[] = [];
+  const missing = [
+    ['trỏ', f.index],
+    ['giữa', f.middle],
+    ['áp út', f.ring],
+  ]
+    .filter(([, ok]) => !ok)
+    .map(([name]) => name);
+  if (missing.length > 0) out.push(`ngón ${missing.join(', ')} chưa duỗi`);
+  if (f.extendedCount < 4) out.push(`mới ${f.extendedCount}/5 ngón duỗi, cần 4`);
+  if (f.pinchDist <= cfg.pinchMaxPalm) out.push('ngón cái đang chạm ngón trỏ');
+  return out;
+}
+
+/** Landmarks outside the camera frame. Left/right are given as seen on the mirrored screen. */
+export function outOfFrame(lm: Hand): string {
+  const edges = new Set<string>();
+  let count = 0;
+  for (const p of lm) {
+    const hit = [
+      [p.y < 0, 'trên'],
+      [p.y > 1, 'dưới'],
+      [p.x < 0, 'phải màn hình'],
+      [p.x > 1, 'trái màn hình'],
+    ] as const;
+    let out = false;
+    for (const [cond, name] of hit) {
+      if (cond) {
+        edges.add(name);
+        out = true;
+      }
+    }
+    if (out) count++;
+  }
+  return count === 0 ? '' : `${count} điểm (${[...edges].join(', ')})`;
+}
+
+/** Step 3. Same rule as the controller: any visible hand with thumb and index tips together. */
+export function diagnosePinch(hands: readonly Hand[], cfg: GestureConfig = GESTURE_CONFIG): Diagnosis {
+  const info: Record<string, string> = { 'Số tay': String(hands.length) };
+  if (hands.length === 0) return { ok: false, failures: ['Không thấy tay'], info };
+
+  const failures: string[] = [];
+  let ok = false;
+  hands.forEach((h, i) => {
+    const f = analyzeHand(h, cfg);
+    const tag = `Tay ${i + 1}`;
+    info[`${tag}: cái-trỏ (lần cỡ tay)`] = `${f2(f.pinchDist)} (cần < ${cfg.pinchMaxPalm})`;
+    info[`${tag}: ngón`] = fingerSummary(f);
+    const off = outOfFrame(h);
+    if (off) info[`${tag}: ngoài khung`] = off;
+    if (isPinch(f, cfg)) ok = true;
+    else failures.push(`${tag}: đầu ngón cái và ngón trỏ cách ${f2(f.pinchDist)}, cần < ${cfg.pinchMaxPalm}`);
+  });
+  return { ok, failures: ok ? [] : failures, info };
+}
+
+/** Step 6. Same conditions as isTwoOpenHigh, spelled out one by one. */
+export function diagnoseTwoOpenHigh(hands: readonly Hand[], cfg: GestureConfig = GESTURE_CONFIG): Diagnosis {
+  const info: Record<string, string> = { 'Số tay': String(hands.length) };
+  const failures: string[] = [];
+  if (hands.length !== 2) failures.push(`cần đúng 2 tay, đang thấy ${hands.length}`);
+
+  hands.slice(0, 2).forEach((h, i) => {
+    const f = analyzeHand(h, cfg);
+    const tag = `Tay ${i + 1}`;
+    const openFails = openHandFailures(f, cfg);
+    info[`${tag}: xòe`] = openFails.length === 0 ? 'có' : 'không';
+    info[`${tag}: ngón`] = fingerSummary(f);
+    info[`${tag}: cổ tay Y / tâm bàn tay Y`] = `${f2(h[0].y)} / ${f2(h[9].y)}`;
+    info[`${tag}: ngoài khung`] = outOfFrame(h) || 'không';
+    for (const msg of openFails) failures.push(`${tag} chưa xòe: ${msg}`);
+    if (!(f.wrist.y < cfg.highWristMaxY)) {
+      failures.push(`${tag}: cổ tay ở y=${f2(f.wrist.y)}, cần < ${cfg.highWristMaxY}`);
+    }
+  });
+
+  if (hands.length >= 2) {
+    const spread = highSpread(hands[0], hands[1]);
+    info['Cách ngang (lần cỡ tay)'] = `${f2(spread)} (cần > ${cfg.highSpreadPalm})`;
+    if (!(spread > cfg.highSpreadPalm)) {
+      failures.push(`hai cổ tay cách ngang ${f2(spread)} lần cỡ tay, cần > ${cfg.highSpreadPalm}`);
+    }
+  }
+  return { ok: failures.length === 0, failures, info };
+}
+
 // ---------- Debug label ----------
 
 function singleHandName(lm: Hand, cfg: GestureConfig): string {

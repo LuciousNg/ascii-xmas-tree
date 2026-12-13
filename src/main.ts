@@ -3,6 +3,7 @@ import { AsciiRenderer } from './asciiRenderer';
 import { AudioController } from './audio/audioController';
 import { DebugPanel } from './debugPanel';
 import { ControllerOutput, GestureController } from './gestureController';
+import { GestureRecorder, Recording } from './gestureRecorder';
 import { HandTracker, HandTrackerStatus } from './handTracker';
 import { KeyboardController } from './inputKeyboard';
 import { StateMachine } from './stateMachine';
@@ -77,6 +78,19 @@ function createHud(root: HTMLElement, stateMachine: StateMachine): HudRefs {
   return { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl };
 }
 
+function downloadRecording(rec: Recording): void {
+  const stamp = rec.createdAt.replace(/[:.]/g, '-');
+  const blob = new Blob([JSON.stringify(rec, null, 1)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `cu-chi-buoc${rec.state}-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function bootstrap(): void {
   const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
   const hudRoot = document.getElementById('hud');
@@ -93,6 +107,8 @@ function bootstrap(): void {
   const gestureController = new GestureController();
   const audioController = new AudioController();
   const debugPanel = new DebugPanel(document.body);
+  const recorder = new GestureRecorder();
+  let recordNote = '';
 
   const { cameraToggleBtn, musicToggleBtn, liveStatusEl, holdFillEl } = createHud(hudRoot, stateMachine);
 
@@ -101,6 +117,20 @@ function bootstrap(): void {
     onToggleDebug: () => debugPanel.toggle(),
     isDebugOn: () => debugPanel.isVisible(),
     onDebugState: (id) => stateMachine.debugSetState(id),
+    onRecord: () => {
+      if (recorder.isRecording()) return;
+      if (!handTracker.isRunning()) {
+        recordNote = 'Ghi: camera chưa chạy';
+        updateLiveStatusLine();
+        return;
+      }
+      recorder.start(performance.now(), stateMachine.getState(), {
+        width: videoEl.videoWidth,
+        height: videoEl.videoHeight,
+      });
+      recordNote = 'Đang ghi 3 giây...';
+      updateLiveStatusLine();
+    },
   });
 
   let latestStatus: HandTrackerStatus = { state: 'idle', message: 'Đã tắt', handCount: 0 };
@@ -109,12 +139,14 @@ function bootstrap(): void {
   const updateLiveStatusLine = () => {
     if (latestStatus.state === 'running') {
       liveStatusEl.classList.remove('is-error');
-      liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | ${latestOutput?.raw ?? 'Không thấy tay'}`;
+      liveStatusEl.textContent = `Camera: Đang chạy | Số tay: ${latestStatus.handCount} | ${latestOutput?.raw ?? 'Không thấy tay'}${recordNote ? ` | ${recordNote}` : ''}`;
       holdFillEl.style.width = `${Math.round((latestOutput?.progress ?? 0) * 100)}%`;
       return;
     }
     liveStatusEl.classList.toggle('is-error', latestStatus.state === 'error');
-    liveStatusEl.textContent = latestStatus.state === 'idle' ? 'Camera: Đã tắt' : `Camera: ${latestStatus.message}`;
+    liveStatusEl.textContent =
+      (latestStatus.state === 'idle' ? 'Camera: Đã tắt' : `Camera: ${latestStatus.message}`) +
+      (recordNote ? ` | ${recordNote}` : '');
     holdFillEl.style.width = '0%';
   };
 
@@ -137,6 +169,11 @@ function bootstrap(): void {
     overlayCanvas,
     onLandmarks: (hands) => {
       const now = performance.now();
+      const rec = recorder.push(hands, now);
+      if (rec) {
+        downloadRecording(rec);
+        recordNote = `Đã ghi ${rec.frames.length} khung`;
+      }
       const out = gestureController.update(hands, now, {
         state: stateMachine.getState(),
         locked: stateMachine.isLocked(now),

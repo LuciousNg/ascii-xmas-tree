@@ -26,7 +26,7 @@ export class DebugPanel {
 
     const title = document.createElement('div');
     title.className = 'debug-title';
-    title.textContent = 'Debug | D: ẩn | 0-7: nhảy bước | R: chơi lại';
+    title.textContent = 'Debug | D: ẩn | 0-7: nhảy bước | R: chơi lại | L: ghi 3 giây';
 
     this.infoEl = document.createElement('pre');
     this.infoEl.className = 'debug-info';

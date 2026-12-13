@@ -6,6 +6,8 @@ export interface KeyboardHandlers {
   /** Keys 0-7 only act while the debug panel is on. */
   isDebugOn: () => boolean;
   onDebugState: (id: StateId) => void;
+  /** Key L: record 3 s of landmarks to a JSON file. */
+  onRecord: () => void;
 }
 
 export class KeyboardController {
@@ -21,6 +23,8 @@ export class KeyboardController {
         handlers.onToggleDebug();
       } else if (key === 'r') {
         handlers.onReset();
+      } else if (key === 'l') {
+        handlers.onRecord();
       } else if (/^[0-7]$/.test(key) && handlers.isDebugOn()) {
         handlers.onDebugState(Number(key) as StateId);
       }

@@ -2,11 +2,13 @@ import { GESTURE_CONFIG, GestureConfig } from './config';
 import {
   analyzeHand,
   describeHands,
+  diagnosePinch,
+  diagnoseTwoOpenHigh,
+  Diagnosis,
   dist2D,
   findOpenPlusPointing,
   Hand,
   heartMetrics,
-  highSpread,
   isHeart,
   isIndexPointing,
   isOpenHand,
@@ -98,6 +100,11 @@ class HoldTimer {
 }
 
 const f2 = (v: number) => v.toFixed(2);
+
+function showDiagnosis(out: ControllerOutput, d: Diagnosis): void {
+  Object.assign(out.metrics, d.info);
+  out.metrics['Không đạt'] = d.failures.length === 0 ? 'không có' : d.failures.map((f) => `\n  - ${f}`).join('');
+}
 
 function nearestTo(hands: readonly Hand[], indices: number[], ref: Point2D | null, landmark: number): number {
   if (indices.length === 0) return -1;
@@ -213,8 +220,7 @@ export class GestureController {
         break;
       }
       case 3: {
-        const dists = hands.map((h) => analyzeHand(h, cfg).pinchDist);
-        if (dists.length > 0) out.metrics['Khoảng cách cái-trỏ'] = f2(Math.min(...dists));
+        showDiagnosis(out, diagnosePinch(hands, cfg));
         this.staticStep(t, to, hands.some((h) => isPinch(analyzeHand(h, cfg), cfg)), out);
         break;
       }
@@ -234,10 +240,7 @@ export class GestureController {
         break;
       }
       case 6: {
-        if (hands.length === 2) {
-          out.metrics['Cổ tay Y'] = `${f2(hands[0][0].y)} / ${f2(hands[1][0].y)}`;
-          out.metrics['Hai tay cách (lần cỡ tay)'] = f2(highSpread(hands[0], hands[1]));
-        }
+        showDiagnosis(out, diagnoseTwoOpenHigh(hands, cfg));
         this.staticStep(t, to, hands.length === 2 && isTwoOpenHigh(hands[0], hands[1], cfg), out);
         break;
       }

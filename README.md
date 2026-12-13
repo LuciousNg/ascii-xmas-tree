@@ -2,6 +2,8 @@
 
 Cây thông Noel 3D vẽ bằng ký tự phát sáng, điều khiển bằng cử chỉ tay qua webcam. Chạy hoàn toàn trên trình duyệt, hình ảnh camera không được gửi đi đâu.
 
+Trạng thái: đang phát triển. Code hiện tại chạy theo kịch bản cũ, đang được chuyển sang thiết kế mới.
+
 ## Thiết kế mục tiêu
 
 Làm theo thứ tự:
@@ -13,7 +15,7 @@ Làm theo thứ tự:
 | 3 | Chụm ngón cái và trỏ, hoặc ký hiệu "thích" | Ngôi sao trên đỉnh |
 | 4 | Xoay ngón trỏ | Dây đèn quấn quanh cây |
 | 5 | Xòe 2 bàn tay | Hộp quà |
-| 6 | Xòe 2 tay, giơ cao sang hai bên | Cực quang |
+| 6 | Giơ ngón trỏ và ngón út (hình sừng) | Cực quang |
 | 7 | Hai tay tạo hình trái tim | Một bất ngờ trên bầu trời |
 
 Sau bước 6, dùng theo thứ tự bất kỳ:
