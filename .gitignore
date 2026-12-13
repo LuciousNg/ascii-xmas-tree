@@ -42,3 +42,6 @@ docs/
 # AI agent notes (local only)
 AGENTS.md
 CLAUDE.md
+
+# UI check screenshots (scripts/check-ui.mjs)
+shots/

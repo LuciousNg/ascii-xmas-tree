@@ -50,17 +50,17 @@ function fillIcons(): void {
   });
 }
 
-function guideItem(entry: GuideEntry, badge: string, extra: boolean): HTMLLIElement {
+function guideItem(entry: GuideEntry, num: string): HTMLLIElement {
   const li = document.createElement('li');
-  li.className = extra ? 'guide-item is-extra' : 'guide-item';
+  li.className = 'guide-row';
   const parts: Array<[string, string]> = [
-    ['guide-badge', badge],
+    ['guide-num', num],
     ['guide-name', entry.name],
     ['guide-how', entry.how],
     ['guide-purpose', entry.purpose],
   ];
   for (const [cls, text] of parts) {
-    const el = document.createElement('div');
+    const el = document.createElement('span');
     el.className = cls;
     el.textContent = text;
     li.appendChild(el);
@@ -79,11 +79,11 @@ function createGestureList(): GestureListRefs {
   byId('guide-extras-note').textContent = EXTRAS_UNLOCK_NOTE;
 
   const stepItems = (Object.keys(STEP_GUIDE) as unknown as StepWithGesture[]).map((id) => {
-    const li = guideItem(STEP_GUIDE[id], String(id), false);
+    const li = guideItem(STEP_GUIDE[id], String(id));
     steps.appendChild(li);
     return { id: Number(id), li };
   });
-  EXTRA_GUIDE.forEach((entry) => extras.appendChild(guideItem(entry, '+', true)));
+  EXTRA_GUIDE.forEach((entry) => extras.appendChild(guideItem(entry, '+')));
 
   let opener: HTMLElement | null = null;
   const close = () => {
@@ -122,9 +122,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
   const toggle = byId<HTMLButtonElement>('tab-toggle');
   const doneEl = byId('tab-done');
   const nextNameEl = byId('tab-next-name');
-  const nextDetailEl = byId('tab-next-detail');
   const nextHowEl = byId('tab-next-how');
-  const nextPurposeEl = byId('tab-next-purpose');
   const noteEl = byId('tab-note');
   const soundBtn = byId<HTMLButtonElement>('btn-sound');
   const themeBtn = byId<HTMLButtonElement>('btn-theme');
@@ -140,9 +138,7 @@ function createSidePanel(stateMachine: StateMachine, gestureList: GestureListRef
     const view = buildPanelView(stateMachine.getState(), stateMachine.getTheme());
     doneEl.textContent = view.done;
     nextNameEl.textContent = view.next ? view.next.name : 'Đã xong tất cả các bước';
-    nextDetailEl.hidden = !view.next;
     nextHowEl.textContent = view.next?.how ?? '';
-    nextPurposeEl.textContent = view.next?.purpose ?? '';
     noteEl.textContent = view.note;
     themeBtn.disabled = !view.themeEnabled;
     themeBtn.title = view.themeTitle;
@@ -282,7 +278,7 @@ function bootstrap(): void {
       cameraWidget.classList.toggle('is-hidden', !isRunning);
       cameraBtn.disabled = isLoading;
       cameraBtn.classList.toggle('is-on', isRunning);
-      cameraBtnText.textContent = isLoading ? 'Đang mở camera...' : isRunning ? 'Tắt camera' : 'Bật camera';
+      cameraBtnText.textContent = isLoading ? 'Đang mở camera' : isRunning ? 'Tắt camera' : 'Bật camera';
 
       if (!isRunning) {
         gestureController.reset();
@@ -312,16 +308,16 @@ function bootstrap(): void {
   // Camera and AudioContext start only from this click (browser autoplay policy).
   const intro = byId('intro');
   const startBtn = byId<HTMLButtonElement>('btn-start');
-  startBtn.focus();
   startBtn.addEventListener(
     'click',
     () => {
       void audioController.start().then(() => panel.setSound(audioController.isPlaying()));
       void handTracker.start();
       intro.classList.add('is-leaving');
+      document.body.classList.remove('is-intro');
       window.setTimeout(() => {
         intro.hidden = true;
-      }, 500);
+      }, 200);
     },
     { once: true }
   );

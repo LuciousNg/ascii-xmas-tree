@@ -1,0 +1,236 @@
+// UI text and layout check.
+// Starts Vite, opens the page in headless Chromium at several window sizes and UI states,
+// saves a screenshot of each to shots/, and reports:
+//   (a) text that wraps where it should not (only elements with data-wrap may span lines)
+//   (b) a multi-line text whose last line holds a single word
+//   (c) an element outside the window, or a page/element that scrolls
+//   (d) text cut off by an ancestor that hides overflow
+//   (e) fixed blocks (tab, camera, replay, footer) covering each other
+// Usage: node scripts/check-ui.mjs   (exit code 1 when anything is found)
+
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const shotsDir = resolve(root, 'shots');
+
+const VIEWPORTS = [
+  [1024, 600],
+  [1280, 720],
+  [1366, 768],
+  [1920, 1080],
+];
+
+/** Each state starts from a fresh page load. */
+const STATES = {
+  intro: async () => {},
+  tab0: async (page) => {
+    await page.evaluate(showMainUi);
+  },
+  tab2: async (page) => {
+    await page.evaluate(showMainUi);
+    for (const k of ['d', '2', 'd']) await page.keyboard.press(k);
+  },
+  // Not in the required list: steps 6 and 7 carry the longest tab note.
+  tab6: async (page) => {
+    await page.evaluate(showMainUi);
+    for (const k of ['d', '6', 'd']) await page.keyboard.press(k);
+  },
+  tab7: async (page) => {
+    await page.evaluate(showMainUi);
+    for (const k of ['d', '7', 'd']) await page.keyboard.press(k);
+  },
+  list: async (page) => {
+    await page.evaluate(showMainUi);
+    await page.click('#btn-list');
+  },
+};
+
+/**
+ * Leaves the intro without starting the real camera (headless has none) and shows the
+ * camera frame so its place on screen is checked too.
+ */
+function showMainUi() {
+  const intro = document.getElementById('intro');
+  intro.hidden = true;
+  document.body.classList.remove('is-intro');
+  document.getElementById('camera-widget').classList.remove('is-hidden');
+}
+
+/** Runs inside the page. Returns a list of problems. */
+function measure() {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const issues = [];
+  const label = (el) => {
+    const id = el.id ? `#${el.id}` : '';
+    const cls = typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : '';
+    const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 48);
+    return `${el.tagName.toLowerCase()}${id}${cls} "${text}"`;
+  };
+
+  const isShown = (el) => {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+      if (n.hidden) return false;
+    }
+    return el.getClientRects().length > 0;
+  };
+  const skip = (el) => el.closest('.debug-panel, svg, canvas, video, script, style');
+
+  // Words of the element's own text nodes, each with its box.
+  const wordBoxes = (el) => {
+    const boxes = [];
+    for (const node of el.childNodes) {
+      if (node.nodeType !== 3) continue;
+      const text = node.textContent;
+      const re = /\S+/g;
+      let m;
+      while ((m = re.exec(text))) {
+        const r = document.createRange();
+        r.setStart(node, m.index);
+        r.setEnd(node, m.index + m[0].length);
+        const rects = [...r.getClientRects()].filter((b) => b.width > 0);
+        if (rects.length) boxes.push({ word: m[0], rect: rects[0], rects });
+      }
+    }
+    return boxes;
+  };
+
+  // Text containers: elements whose own text nodes have words. Inline children (a, span)
+  // are measured with their block parent, so lines are counted per block.
+  const blockOf = (el) => {
+    let n = el;
+    while (n.parentElement && getComputedStyle(n).display.startsWith('inline')) n = n.parentElement;
+    return n;
+  };
+  const blocks = new Map();
+  for (const el of document.body.querySelectorAll('*')) {
+    if (skip(el) || !isShown(el)) continue;
+    const words = wordBoxes(el);
+    if (!words.length) continue;
+    const block = blockOf(el);
+    if (!blocks.has(block)) blocks.set(block, []);
+    blocks.get(block).push(...words);
+  }
+
+  for (const [block, words] of blocks) {
+    const name = label(block);
+    // Line = group of words sharing (about) the same vertical center.
+    const centers = [];
+    for (const w of words) {
+      const c = (w.rect.top + w.rect.bottom) / 2;
+      let line = centers.find((l) => Math.abs(l.c - c) < w.rect.height / 2);
+      if (!line) centers.push((line = { c, words: [] }));
+      line.words.push(w.word);
+      if (w.rects.length > 1) issues.push(['a', `${name}: từ "${w.word}" bị bẻ đôi`]);
+    }
+    centers.sort((x, y) => x.c - y.c);
+    const lines = centers.length;
+    const mayWrap = block.closest('[data-wrap]');
+    if (lines > 1 && !mayWrap) issues.push(['a', `${name}: ${lines} dòng`]);
+    if (lines > 1 && centers[lines - 1].words.length === 1) {
+      issues.push(['b', `${name}: dòng cuối chỉ có "${centers[lines - 1].words[0]}"`]);
+    }
+
+    for (const w of words) {
+      const r = w.rect;
+      if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5) {
+        issues.push(['c', `${name}: chữ "${w.word}" ra ngoài cửa sổ`]);
+        break;
+      }
+    }
+
+    // Cut off by an ancestor that clips.
+    outer: for (let a = block; a && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
+      const box = a.getBoundingClientRect();
+      for (const w of words) {
+        const r = w.rect;
+        if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) {
+          issues.push(['d', `${name}: chữ "${w.word}" bị ${label(a)} cắt`]);
+          break outer;
+        }
+      }
+    }
+  }
+
+  const doc = document.documentElement;
+  if (doc.scrollWidth > vw || doc.scrollHeight > vh) {
+    issues.push(['c', `trang cuộn được: ${doc.scrollWidth}x${doc.scrollHeight}`]);
+  }
+  for (const el of document.body.querySelectorAll('*')) {
+    if (skip(el) || !isShown(el)) continue;
+    const cs = getComputedStyle(el);
+    const scrollY = ['auto', 'scroll'].includes(cs.overflowY) && el.scrollHeight > el.clientHeight + 1;
+    const scrollX = ['auto', 'scroll'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+    if (scrollX || scrollY) issues.push(['c', `${label(el)}: có thanh cuộn`]);
+    if (cs.position === 'fixed' && el.id !== 'scene' && !el.classList.contains('modal') && !el.classList.contains('intro')) {
+      const r = el.getBoundingClientRect();
+      if (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5) {
+        const offscreenByDesign = el.id === 'side-tab' && !el.classList.contains('is-open');
+        if (!offscreenByDesign) issues.push(['c', `${label(el)}: tràn khỏi cửa sổ`]);
+      }
+    }
+  }
+
+  const fixedBlocks = ['#side-tab .side-tab-panel', '#camera-widget', '#btn-replay', '.credit']
+    .map((s) => document.querySelector(s))
+    .filter((el) => el && isShown(el));
+  for (let i = 0; i < fixedBlocks.length; i++) {
+    for (let j = i + 1; j < fixedBlocks.length; j++) {
+      const a = fixedBlocks[i].getBoundingClientRect();
+      const b = fixedBlocks[j].getBoundingClientRect();
+      if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+        issues.push(['e', `${label(fixedBlocks[i])} chồng lên ${label(fixedBlocks[j])}`]);
+      }
+    }
+  }
+  return issues;
+}
+
+const server = await createServer({ root, logLevel: 'error', server: { port: 5190 } });
+await server.listen();
+const url = server.resolvedUrls.local[0];
+await mkdir(shotsDir, { recursive: true });
+
+const browser = await chromium.launch();
+const table = [];
+const details = [];
+try {
+  for (const [w, h] of VIEWPORTS) {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    for (const [state, setup] of Object.entries(STATES)) {
+      const page = await context.newPage();
+      await page.goto(url, { waitUntil: 'load' });
+      await page.evaluate(() => document.fonts.ready);
+      await setup(page);
+      await page.waitForTimeout(400);
+      const issues = await page.evaluate(measure);
+      await page.screenshot({ path: resolve(shotsDir, `${w}x${h}-${state}.png`) });
+      const count = (k) => issues.filter(([kind]) => kind === k).length;
+      table.push({ size: `${w}x${h}`, state, a: count('a'), b: count('b'), c: count('c'), d: count('d'), e: count('e') });
+      for (const [kind, msg] of issues) details.push(`${w}x${h} ${state} (${kind}) ${msg}`);
+      await page.close();
+    }
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+
+console.log('a: xuống dòng ngoài ý muốn | b: dòng cuối một từ | c: tràn khung, thanh cuộn | d: chữ bị cắt | e: khối chồng nhau');
+console.table(table);
+if (details.length) {
+  console.log([...new Set(details)].join('\n'));
+  process.exitCode = 1;
+} else {
+  console.log('Không có lỗi.');
+}
+console.log(`Ảnh chụp: ${shotsDir}`);

@@ -1,4 +1,4 @@
-import { EXTRAS_UNLOCK_NOTE, GuideEntry, STEP_GUIDE, StepWithGesture } from '../gestureGuide';
+import { GuideEntry, STEP_GUIDE, StepWithGesture } from '../gestureGuide';
 import { COLOR_THEMES, ColorThemeId, FINAL_STATE, LAST_SEQUENTIAL_STATE, STATES_META, StateId } from '../types';
 
 const FIRST_TREE_STATE: StateId = 2;
@@ -6,7 +6,7 @@ const FIRST_TREE_STATE: StateId = 2;
 export interface PanelView {
   /** "Bước vừa xong" line. */
   done: string;
-  /** The single gesture to do next, or null when every step is done. */
+  /** The single gesture to do next (the tab shows name and how only), or null when every step is done. */
   next: GuideEntry | null;
   /** Extra line under the next gesture (extras unlocked, or all done). */
   note: string;
@@ -24,8 +24,8 @@ export function buildPanelView(state: StateId, theme: ColorThemeId): PanelView {
   const next = state < FINAL_STATE ? STEP_GUIDE[(state + 1) as StepWithGesture] : null;
 
   let note = '';
-  if (state === LAST_SEQUENTIAL_STATE) note = `Cử chỉ thêm đã mở. ${EXTRAS_UNLOCK_NOTE} Xem trong Danh sách cử chỉ.`;
-  else if (state === FINAL_STATE) note = 'Bạn đã đi hết các bước. Thử các cử chỉ thêm trong Danh sách cử chỉ.';
+  if (state === LAST_SEQUENTIAL_STATE) note = 'Cử chỉ thêm đã mở, xem Danh sách';
+  else if (state === FINAL_STATE) note = 'Thử các cử chỉ thêm trong Danh sách';
 
   const themeEnabled = isThemeButtonEnabled(state);
   return {

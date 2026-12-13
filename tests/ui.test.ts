@@ -79,6 +79,11 @@ describe('theme button', () => {
 });
 
 describe('panel view', () => {
+  it('the tab has no purpose line (the gesture list keeps it)', () => {
+    expect(indexHtml).not.toContain('tab-next-purpose');
+    expect(indexHtml).toContain('id="tab-next-how"');
+  });
+
   it('shows only the next gesture', () => {
     expect(buildPanelView(0, 0).next).toBe(STEP_GUIDE[1]);
     expect(buildPanelView(3, 0).next).toBe(STEP_GUIDE[4]);
