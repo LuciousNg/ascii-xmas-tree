@@ -50,21 +50,3 @@ Open the URL printed by Vite (usually `http://localhost:5173`), click **Start**,
 `npm run dev` and `npm run build` automatically copy the MediaPipe WASM files from `node_modules` into `public/wasm`.
 
 Checks: `npm test`, `npm run build`. Benchmark frame performance with `npm run bench:frames` (uses headless Chromium and is intended only for comparing versions).
-
-## Deployment
-
-The build output is a static site in `dist/`. Choose one of the following options:
-
-- **Vercel:** Import the repository. `vercel.json` already contains the build command and output directory (`dist`).
-- **Netlify:** Import the repository. `netlify.toml` is already configured.
-- **GitHub Pages:** Go to **Settings > Pages**, set the source to **GitHub Actions**, then manually run the **Deploy to GitHub Pages** workflow (`.github/workflows/deploy-pages.yml`) from the Actions tab. The workflow automatically sets the base path to `/<repository-name>/`.
-
-To deploy to a subdirectory elsewhere, run:
-
-```bash
-BASE_PATH=/subdirectory/ npm run build
-```
-
-## Tech Stack
-
-Vite, TypeScript, Canvas 2D, MediaPipe Hand Landmarker, and the Web Audio API.
