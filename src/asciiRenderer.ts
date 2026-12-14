@@ -332,7 +332,20 @@ export class AsciiRenderer {
   private readonly groundTexTuft: Int8Array;
   private readonly groundTexPebble: Uint8Array;
   private groundShown = 0;
-
+  /**
+   * The tree's glyphs, drawn on their own layer. While the tree is calm (fully grown, not
+   * changing color, turning at its slow rest speed) it is redrawn only every other frame: it
+   * moves well under a pixel a frame then, and its glyphs are most of the per-frame drawing.
+   */
+  private readonly treeCache: HTMLCanvasElement;
+  private readonly tctx: CanvasRenderingContext2D;
+  private treeCacheValid = false;
+  private treeRedraw = true;
+  private treeTick = 0;
+  /** Per cell: 1 where the cached tree has a glyph. */
+  private cachedTree = new Uint8Array(0);
+  /** Per written cell of this frame: 1 when it is drawn into the tree cache. */
+  private spriteToCache = new Uint8Array(0);
 
   private cellScale = 1;
   private treeCells = 0;
@@ -373,6 +386,8 @@ export class AsciiRenderer {
     this.lctx = this.layer.getContext('2d')!;
     this.groundLayer = document.createElement('canvas');
     this.gctx = this.groundLayer.getContext('2d')!;
+    this.treeCache = document.createElement('canvas');
+    this.tctx = this.treeCache.getContext('2d')!;
     const texCount = GROUND_TEX_RINGS * GROUND_TEX_ANGLES;
     this.groundTexV = new Float32Array(texCount);
     this.groundTexTuft = new Int8Array(texCount);
@@ -442,10 +457,11 @@ export class AsciiRenderer {
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
-    for (const c of [this.layer, this.groundLayer]) {
+    for (const c of [this.layer, this.groundLayer, this.treeCache]) {
       c.width = this.canvas.width;
       c.height = this.canvas.height;
     }
+    this.treeCacheValid = false;
     this.bloom.width = Math.max(1, Math.ceil(this.canvas.width / 4));
     this.bloom.height = Math.max(1, Math.ceil(this.canvas.height / 4));
     this.bloomSmall.width = Math.max(1, Math.ceil(this.canvas.width / 8));
@@ -464,6 +480,7 @@ export class AsciiRenderer {
   private resizeGrid(): void {
     this.grid.resize(this.width, this.height, this.cellScale);
     this.px = glyphPx(this.grid.ch * this.dpr * GLYPH_SCALE);
+    this.treeCacheValid = false;
     this.groundValid = false;
     this.groundKey = '';
   }
@@ -627,6 +644,9 @@ export class AsciiRenderer {
       l.drawImage(this.groundLayer, 0, 0);
       l.globalAlpha = 1;
     }
+    const calm = progress.tree >= 1 && progress.growth >= 1 && progress.themeSpread >= 1 && progress.spin < 0.05;
+    this.treeTick++;
+    this.treeRedraw = !calm || !this.treeCacheValid || (this.treeTick & 1) === 0;
     this.treeCells = this.drawGrid();
     t0 = performance.now();
     this.drawSkyLines(progress);
@@ -662,6 +682,8 @@ export class AsciiRenderer {
     const grid = this.grid;
     const start = performance.now();
     grid.clear();
+    // Time the full cost: the tree drawn in this frame, not taken from its cache.
+    this.treeRedraw = true;
     rasterTree(this.shape, this.cam, grid, this.palette(theme), { growth: 1, presence: 1 });
     this.plotGifts(1, 60);
     const cells = this.drawGrid();
@@ -678,6 +700,8 @@ export class AsciiRenderer {
       this.lctx.globalAlpha = 1;
     }
     const ms = performance.now() - start;
+    // The cache now holds the unseen test tree, not the scene's.
+    this.treeCacheValid = false;
     this.calibrateFrames++;
     if (this.calibrateFrames <= CALIBRATE_SKIP) return;
     this.calibrateMs += ms;
@@ -698,16 +722,18 @@ export class AsciiRenderer {
     if (pal) return pal;
     const a = this.atlas;
     const { inner, outer } = COLOR_THEMES[theme];
-    // Five anchors: a cool shadow sinking into the night, the deep tone, a rich middle tone, a
-    // lighter tone short of the theme's pale color, and a highlight only slightly warmed; most of
+    // Five anchors: a cool shadow tinted by the night sky, the deep tone, a rich middle tone, a
+    // lighter tone short of the theme's pale color, and a highlight warmed by the light; most of
     // the tree sits in the deep and middle tones, so it reads as foliage, not as a pale glare.
+    // Shade leans cool and light leans warm, so the turn from the lit left to the shaded right
+    // shifts in hue as well as in value, like light on a real tree.
     // The middle tones are pushed a little more vivid: a plain mix of the two turns grayish.
     const anchors = [
-      mixHex(saturateHex(mixHex(inner, outer, 0.08), 1.2), SKY_HORIZON, 0.2),
-      saturateHex(mixHex(inner, outer, 0.2), 1.25),
+      mixHex(saturateHex(mixHex(inner, outer, 0.08), 1.2), '#1A3550', 0.28),
+      mixHex(saturateHex(mixHex(inner, outer, 0.2), 1.25), '#1A3550', 0.1),
       saturateHex(mixHex(inner, outer, 0.42), 1.25),
-      saturateHex(mixHex(inner, outer, 0.72), 1.12),
-      mixHex(outer, '#F6F2DA', 0.18),
+      mixHex(saturateHex(mixHex(inner, outer, 0.72), 1.12), '#F0E6A0', 0.08),
+      mixHex(outer, '#F4EDB8', 0.24),
     ];
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {
@@ -1770,13 +1796,32 @@ export class AsciiRenderer {
     const a = this.atlas;
     const { cols, used, char, color, alpha, glow, kind } = grid;
     const px = this.px;
+    const redraw = this.treeRedraw;
     // Sprites first: any sprite made this frame is missing from an older snapshot of the atlas.
+    // Tree cells need none on a frame that reuses the cached tree.
     if (this.spriteIds.length < grid.n) this.spriteIds = new Int32Array(used.length);
+    if (this.spriteToCache.length < grid.n) this.spriteToCache = new Uint8Array(used.length);
+    if (this.cachedTree.length !== cols * grid.rows) this.cachedTree = new Uint8Array(cols * grid.rows);
     const ids = this.spriteIds;
+    const toCache = this.spriteToCache;
+    const cached = this.cachedTree;
+    if (redraw) cached.fill(0);
     let tree = 0;
     for (let k = 0; k < grid.n; k++) {
       const i = used[k];
-      if (kind[i] === KIND_TREE) tree++;
+      const isTree = kind[i] === KIND_TREE;
+      if (isTree) tree++;
+      toCache[k] = 0;
+      if (isTree && redraw) {
+        toCache[k] = 1;
+        cached[i] = 1;
+      } else if (isTree && cached[i]) {
+        // Already in the cached tree.
+        ids[k] = -1;
+        continue;
+      }
+      // A tree cell missing from the cache (a bauble or bulb sat on it then and has moved on)
+      // is drawn straight onto the layer, so the cache never shows a hole.
       ids[k] = a.sprite(char[i], color[i], px, glow[i]);
     }
     const over = this.overCells;
@@ -1784,24 +1829,37 @@ export class AsciiRenderer {
     const img = a.source();
     const dcw = grid.cw * this.dpr;
     const dch = grid.ch * this.dpr;
-    let current = 1;
-    ctx.globalAlpha = 1;
-    // The ground under covered cells is already empty in the ground layer (see flushGround).
-    for (let k = 0; k < grid.n; k++) {
-      const id = ids[k];
-      if (id < 0) continue;
-      const i = used[k];
-      const col = i % cols;
-      const row = (i - col) / cols;
-      const al = alpha[i];
-      if (al !== current) {
-        ctx.globalAlpha = al;
-        current = al;
+    // One pass per target: the tree's glyphs into its cache (when redrawn), the rest onto the layer.
+    const pass = (target: CanvasRenderingContext2D, cachePass: boolean) => {
+      let current = 1;
+      target.globalAlpha = 1;
+      for (let k = 0; k < grid.n; k++) {
+        const id = ids[k];
+        if (id < 0 || (toCache[k] === 1) !== cachePass) continue;
+        const i = used[k];
+        const col = i % cols;
+        const row = (i - col) / cols;
+        const al = alpha[i];
+        if (al !== current) {
+          target.globalAlpha = al;
+          current = al;
+        }
+        const w = a.sw[id];
+        const h = a.sh[id];
+        target.drawImage(img, a.sx[id], a.sy[id], w, h, (col + 0.5) * dcw - w / 2, (row + 0.5) * dch - h / 2, w, h);
       }
-      const w = a.sw[id];
-      const h = a.sh[id];
-      ctx.drawImage(img, a.sx[id], a.sy[id], w, h, (col + 0.5) * dcw - w / 2, (row + 0.5) * dch - h / 2, w, h);
+      target.globalAlpha = 1;
+    };
+    if (redraw) {
+      const t = this.tctx;
+      t.setTransform(1, 0, 0, 1, 0, 0);
+      t.clearRect(0, 0, this.treeCache.width, this.treeCache.height);
+      if (tree > 0) pass(t, true);
+      this.treeCacheValid = true;
     }
+    // The ground under covered cells is already empty in the ground layer (see flushGround).
+    if (tree > 0) ctx.drawImage(this.treeCache, 0, 0);
+    pass(ctx, false);
     // Thin glyphs over the foliage; a bulb, bauble or star in the cell stays in front of them.
     for (let k = 0; k < over.length; k++) {
       const i = over[k];

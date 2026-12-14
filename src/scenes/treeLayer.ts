@@ -22,10 +22,10 @@ export const TREE_RAMP = ['+', '*', 'x', '%', 'X', '#', '%', '#', 'X', '#'] as c
 /** Foliage color levels from dark (in shadow) to light (lit tips). */
 export const TREE_SHADE_LEVELS = 14;
 export const TRUNK_COLORS = ['#24150D', '#3B2416', '#5A3820', '#7A4E2C'] as const;
-/** Snow lying on the tiers, from its shaded side to its lit side. */
-export const SNOW_COLORS = ['#7D8FA3', '#A9BCCB', '#D3E0E8', '#F1F7FA'] as const;
-/** Snow glyphs: lighter flakes at the end of a drift, packed snow inside it (all dense, so no dark holes). */
-export const SNOW_GLYPHS = ['*', '&', '#', '@'] as const;
+/** Snow lying on the tiers, from its shaded side (cool blue, lit by the sky) to its lit side. */
+export const SNOW_COLORS = ['#6E86A6', '#A3BAD3', '#D5E3EF', '#F3F8FC'] as const;
+/** Snow glyphs: lighter flakes at the end of a drift, packed snow inside it (no closed holes, which show as dark dots). */
+export const SNOW_GLYPHS = ['*', '%', '#', '#'] as const;
 
 export const TREE_MAX_RADIUS = 0.4 * TREE_HEIGHT;
 const MAX_RADIUS = TREE_MAX_RADIUS;
@@ -324,7 +324,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       // The band reaches well down the tier: the part right under the rim is hidden by the
       // drooping skirt, so only a wide gradient shows as a lit edge falling into shade.
       const below = above ? smoothstep(0.1, 1, u / uCover) : 0;
-      const rimShade = 0.42 * below * below;
+      const rimShade = 0.52 * below * below;
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
       for (let j = 0; j <= nA; j++) {
@@ -342,24 +342,26 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         const tex = hash01(ta, k, tier.index * 31 + 5);
         // Clumps of branches, also fixed to the tree: lighter and darker masses, not flat bands.
         const clump = valueNoise(theta * 2.6 + tier.index * 7.3, u * 3.2, 17) - 0.5;
-        const lit = Math.max(0, d);
-        // A curve on the light gives a wider range: deep shade on the right, cream on the left.
-        // The shadow is softer on the dark side, where there is little light to take away.
-        // A little ambient light keeps the shaded side green rather than black; the lit side
-        // still stays short of the top of the ramp, so only the lit tips reach the palest tone.
+        // Wrapped light: it reaches a little past the side facing away, so the tree turns from
+        // lit (left) through the front into shade (right) as one smooth gradient, without a
+        // hard line where the light ends. The curve keeps the shade side deep but still green.
+        const lit = Math.pow(Math.min(1, Math.max(0, (d + 0.22) / 1.22)), 1.45);
+        // The shadow is softer on the dark side, where there is little light to take away; the
+        // lit side stays short of the top of the ramp, so only the lit tips reach the palest tone.
         const b =
-          0.14 +
-          0.92 * Math.pow(lit, 1.05) +
+          0.12 +
+          0.86 * lit +
           rimLight * (0.45 + 0.55 * lit) -
           rimShade * (0.6 + 0.4 * lit) +
           0.26 * clump * (0.35 + lit) +
           0.1 * (tex - 0.5);
-        // Snow lines the rim of each tier in broken drifts (thicker where the drift is deep) and
-        // caps the top tier; it never spreads over the middle of a tier.
+        // Snow lies along the rim of each tier, on the branch tips: a thin, mostly unbroken line
+        // that thickens a little where it drifts, and caps the top tier; it never spreads over
+        // the middle of a tier.
         const top = tier.index === tiers.length - 1;
         const sn = valueNoise(theta * 4.2 + tier.index * 5.1, tier.index * 1.7, 23);
-        const drift = (sn - 0.42) / 0.58;
-        const snowy = top ? u > 0.62 + 0.25 * (1 - sn) : drift > 0 && u < 0.035 + 0.14 * drift;
+        const drift = (sn - 0.3) / 0.7;
+        const snowy = top ? u > 0.62 + 0.25 * (1 - sn) : drift > 0 && u < 0.022 + 0.08 * drift;
         let char: number;
         let color: number;
         let glow = 0;
@@ -382,7 +384,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         } else if (snowy) {
           // Packed in the middle of a drift, lighter flakes at its ends.
           const depthIn = top ? 1 : Math.min(1, drift * 2.2);
-          const sb = 0.2 + 0.8 * lit + 0.12 * (tex - 0.5);
+          const sb = 0.22 + 0.78 * lit + 0.08 * (tex - 0.5);
           const si = sb < 0 ? 0 : sb > 0.999 ? 0.999 : sb;
           const gi = Math.floor(depthIn * (pal.snowChars.length - 0.01) + (tex - 0.5) * 0.8);
           char = pal.snowChars[gi < 0 ? 0 : gi >= pal.snowChars.length ? pal.snowChars.length - 1 : gi];
