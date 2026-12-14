@@ -2,6 +2,7 @@
 
 A 3D Christmas tree made of glowing ASCII characters, controlled by hand gestures through your webcam. Everything runs entirely in your browser; camera images are never sent anywhere.
 
+You can test it out here: [ascii-xmas-tree](https://ascii-xmas-tree-peach.vercel.app/)
 ## Gestures
 
 Perform the gestures in the following order (names match those used in the app):
