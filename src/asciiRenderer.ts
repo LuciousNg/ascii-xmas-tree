@@ -125,13 +125,19 @@ const DECORATION_COLORS = [
   ['#E8C860', '#FFF1B8'],
 ] as const;
 
-/** Gift faces, dark to bright: the glyph gets denser as the face gets brighter. */
-const GIFT_GLYPHS = ['=', '+', 'x', '%', '#', '@'] as const;
+/**
+ * Gift faces, dark to bright. All dense glyphs: sparse ones ('=', '+', 'x') let the night show
+ * through and turn a shaded side into black speckle. Brightness comes mostly from the color.
+ */
+const GIFT_GLYPHS = ['#', '#', '#', '#', '&', '@'] as const;
 const GIFT_SHADES = 6;
 /** Fixed brightness of a box's top (lit from above), above any side. */
-const GIFT_TOP_LIGHT = 0.93;
-const GIFT_SIDE_DARK = 0.2;
-const GIFT_SIDE_LIT = 0.55;
+const GIFT_TOP_LIGHT = 0.9;
+const GIFT_SIDE_DARK = 0.38;
+const GIFT_SIDE_LIT = 0.68;
+/** Extra light on the top edge of a side (where it meets the lit top), and less on its corners and foot. */
+const GIFT_EDGE_LIGHT = 0.16;
+const GIFT_CORNER_DARK = 0.1;
 /** Aurora curtain: one pixel per this many CSS px (more when cells were made bigger). */
 const AURORA_DIV = 8;
 const AURORA_DIV_LOW = 12;
@@ -396,7 +402,7 @@ export class AsciiRenderer {
       const ramp = (hex: string) =>
         Array.from({ length: GIFT_SHADES }, (_, i) => {
           const t = i / (GIFT_SHADES - 1);
-          return t < 0.6 ? mixHex(mixHex(hex, SKY_HORIZON, 0.6), hex, t / 0.6) : mixHex(hex, '#FFF4DC', ((t - 0.6) / 0.4) * 0.4);
+          return t < 0.6 ? mixHex(mixHex(hex, SKY_HORIZON, 0.4), hex, t / 0.6) : mixHex(hex, '#FFF4DC', ((t - 0.6) / 0.4) * 0.3);
         });
       return [ramp(box), ramp(ribbon)];
     });
@@ -697,8 +703,8 @@ export class AsciiRenderer {
     // the tree sits in the deep and middle tones, so it reads as foliage, not as a pale glare.
     // The middle tones are pushed a little more vivid: a plain mix of the two turns grayish.
     const anchors = [
-      mixHex(saturateHex(inner, 1.2), SKY_HORIZON, 0.45),
-      saturateHex(inner, 1.3),
+      mixHex(saturateHex(inner, 1.2), SKY_HORIZON, 0.3),
+      saturateHex(mixHex(inner, outer, 0.12), 1.3),
       saturateHex(mixHex(inner, outer, 0.35), 1.4),
       saturateHex(mixHex(inner, outer, 0.68), 1.2),
       mixHex(outer, '#F6F2DA', 0.15),
@@ -1391,7 +1397,7 @@ export class AsciiRenderer {
     const px = new Float32Array(4);
     const py = new Float32Array(4);
     const pd = new Float32Array(4);
-    const face = (pts: number[][], light: number, ribbon: (s: number, t: number) => boolean) => {
+    const face = (pts: number[][], light: number, ribbon: (s: number, t: number) => boolean, side = false) => {
       for (let k = 0; k < 4; k++) {
         if (!cam.projectView(pts[k][0], pts[k][1], pts[k][2])) return;
         px[k] = cam.sx;
@@ -1412,8 +1418,17 @@ export class AsciiRenderer {
           const yy = py[0] * w0 + py[1] * w1 + py[2] * w2 + py[3] * w3;
           const col = Math.floor(x / grid.cw);
           const row = Math.floor(yy / grid.ch);
-          // A slight per-cell grain, below one step, so a face is not one flat pattern.
-          const level = Math.min(0.999, Math.max(0, light + 0.12 * (hash01(col, row, 41 + index) - 0.5)));
+          // A side's top row catches the light where it meets the top, and its corners fall off a
+          // little: that crisp outline is what makes the box read as a box. A very faint grain
+          // keeps a face from being one flat pattern without turning into speckle.
+          let edge = 0;
+          if (side) {
+            // About two samples per cell: the first two rows / columns make up the edge cell.
+            if (j <= 1) edge += GIFT_EDGE_LIGHT;
+            else if (j >= nt - 1) edge -= GIFT_CORNER_DARK;
+            if (i <= 1 || i >= ns - 1) edge -= GIFT_CORNER_DARK;
+          }
+          const level = Math.min(0.999, Math.max(0, light + edge + 0.04 * (hash01(col, row, 41 + index) - 0.5)));
           const k = Math.floor(level * GIFT_SHADES);
           const onRibbon = ribbon(s, t);
           const ids = onRibbon ? ribbonIds : boxIds;
@@ -1466,6 +1481,7 @@ export class AsciiRenderer {
         ],
         light,
         (s) => Math.abs(2 * s - 1) < ribW,
+        true,
       );
     }
 

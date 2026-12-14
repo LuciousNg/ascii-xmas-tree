@@ -320,7 +320,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       // The band reaches well down the tier: the part right under the rim is hidden by the
       // drooping skirt, so only a wide gradient shows as a lit edge falling into shade.
       const below = above ? smoothstep(0.1, 1, u / uCover) : 0;
-      const rimShade = 0.75 * below * below;
+      const rimShade = 0.55 * below * below;
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
       for (let j = 0; j <= nA; j++) {
@@ -341,10 +341,11 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         const lit = Math.max(0, d);
         // A curve on the light gives a wider range: deep shade on the right, cream on the left.
         // The shadow is softer on the dark side, where there is little light to take away.
-        // Kept short of the top of the ramp: only the lit tips reach the palest tone.
+        // A little ambient light keeps the shaded side green rather than black; the lit side
+        // still stays short of the top of the ramp, so only the lit tips reach the palest tone.
         const b =
-          -0.1 +
-          1.0 * Math.pow(lit, 1.2) +
+          0.06 +
+          0.98 * Math.pow(lit, 1.1) +
           rimLight * (0.45 + 0.55 * lit) -
           rimShade * (0.6 + 0.4 * lit) +
           0.26 * clump * (0.35 + lit) +
