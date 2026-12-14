@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.png">
-    <img src=".github/assets/logo-light.png" alt="ASCII Xmas Tree logo" width="160">
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/axt-symbol-reversed.svg">
+    <img src="brand/logo/axt-symbol.svg" alt="ASCII Xmas Tree logo" width="160">
   </picture>
 </p>
 
