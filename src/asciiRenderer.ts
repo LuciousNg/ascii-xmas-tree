@@ -703,11 +703,11 @@ export class AsciiRenderer {
     // the tree sits in the deep and middle tones, so it reads as foliage, not as a pale glare.
     // The middle tones are pushed a little more vivid: a plain mix of the two turns grayish.
     const anchors = [
-      mixHex(saturateHex(inner, 1.2), SKY_HORIZON, 0.3),
-      saturateHex(mixHex(inner, outer, 0.12), 1.3),
-      saturateHex(mixHex(inner, outer, 0.35), 1.4),
-      saturateHex(mixHex(inner, outer, 0.68), 1.2),
-      mixHex(outer, '#F6F2DA', 0.15),
+      mixHex(saturateHex(mixHex(inner, outer, 0.08), 1.2), SKY_HORIZON, 0.2),
+      saturateHex(mixHex(inner, outer, 0.2), 1.25),
+      saturateHex(mixHex(inner, outer, 0.42), 1.25),
+      saturateHex(mixHex(inner, outer, 0.72), 1.12),
+      mixHex(outer, '#F6F2DA', 0.18),
     ];
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {

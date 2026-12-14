@@ -13,8 +13,12 @@ export const TREE_TOP_Y = TREE_BASE_Y + TREE_HEIGHT;
 /** The renderer makes cells bigger on a slow machine, never past this many tree cells. */
 export const TREE_CELLS_FLOOR = 1600;
 
-/** Foliage glyphs from dark to light; the rasterizer picks one by brightness. */
-export const TREE_RAMP = ['x', 'o', '*', 'o', '0', 'O', '8', '@', '&', '#'] as const;
+/**
+ * Foliage glyphs from dark to light; the rasterizer picks one by brightness. Only the deepest
+ * shade uses thin glyphs; the rest are dense and have no closed holes ('o', '0', '8', '@' each
+ * leave a black dot in the middle, which reads as noise over the whole tree).
+ */
+export const TREE_RAMP = ['+', '*', 'x', '%', 'X', '#', '%', '#', 'X', '#'] as const;
 /** Foliage color levels from dark (in shadow) to light (lit tips). */
 export const TREE_SHADE_LEVELS = 14;
 export const TRUNK_COLORS = ['#24150D', '#3B2416', '#5A3820', '#7A4E2C'] as const;
@@ -320,7 +324,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       // The band reaches well down the tier: the part right under the rim is hidden by the
       // drooping skirt, so only a wide gradient shows as a lit edge falling into shade.
       const below = above ? smoothstep(0.1, 1, u / uCover) : 0;
-      const rimShade = 0.55 * below * below;
+      const rimShade = 0.42 * below * below;
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
       for (let j = 0; j <= nA; j++) {
@@ -344,8 +348,8 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         // A little ambient light keeps the shaded side green rather than black; the lit side
         // still stays short of the top of the ramp, so only the lit tips reach the palest tone.
         const b =
-          0.06 +
-          0.98 * Math.pow(lit, 1.1) +
+          0.14 +
+          0.92 * Math.pow(lit, 1.05) +
           rimLight * (0.45 + 0.55 * lit) -
           rimShade * (0.6 + 0.4 * lit) +
           0.26 * clump * (0.35 + lit) +
@@ -387,7 +391,7 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         } else {
           const bb = b < 0 ? 0 : b > 0.999 ? 0.999 : b;
           // Neighboring glyphs vary a little around the brightness, like needles.
-          const gi = Math.floor(bb * nRamp + (tex - 0.5) * 0.9);
+          const gi = Math.floor(bb * nRamp + (tex - 0.5) * 0.5);
           char = ramp[gi < 0 ? 0 : gi >= nRamp ? nRamp - 1 : gi];
           // No halo on the foliage itself: the lights, baubles and star are what glow.
           color = shades[Math.floor(bb * nShade)];
