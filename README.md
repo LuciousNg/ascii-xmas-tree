@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.png">
+    <img src=".github/assets/logo-light.png" alt="ASCII Xmas Tree logo" width="160">
+  </picture>
+</p>
+
 # ASCII Xmas Tree
 
 A 3D Christmas tree made of glowing ASCII characters, controlled by hand gestures through your webcam. Everything runs entirely in your browser; camera images are never sent anywhere.

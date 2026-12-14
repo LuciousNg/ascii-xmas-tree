@@ -46,6 +46,9 @@ CLAUDE.md
 # UI check screenshots (scripts/check-ui.mjs)
 shots/
 
+# Logo design sources and kit (local only; the README logo lives in .github/assets)
+brand/
+
 # Hallmark local cache
 .hallmark/
 
