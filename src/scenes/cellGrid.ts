@@ -4,9 +4,12 @@
 
 /** Cell width over cell height. */
 export const CELL_ASPECT = 0.6;
-/** Rows over the window height at full quality: as many as stay readable as glyphs (about 5.2 px a row), 110 to 165. */
+/**
+ * Rows over the window height at full quality: about 5.8 px a row, 100 to 150. Readable glyphs,
+ * and about a sixth fewer cells to draw than at 5.2 px, which keeps the frame rate up.
+ */
 export function gridRows(height: number): number {
-  return Math.max(110, Math.min(165, Math.round(height / 5.2)));
+  return Math.max(100, Math.min(150, Math.round(height / 5.8)));
 }
 
 // Camera: a little above the tree, looking slightly down.

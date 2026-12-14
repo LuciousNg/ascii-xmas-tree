@@ -316,9 +316,11 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
       const ny = -dr / len;
       // A bright rim on each tier (the branch tips catch the light), and a clear shadow band
       // under the tier above: together they draw the line between two tiers.
-      const rimLight = Math.pow(1 - u, 5) * 0.32;
-      const below = above ? smoothstep(0.3, 1, u / uCover) : 0;
-      const rimShade = 0.42 * below * below;
+      const rimLight = Math.pow(1 - u, 4) * 0.3;
+      // The band reaches well down the tier: the part right under the rim is hidden by the
+      // drooping skirt, so only a wide gradient shows as a lit edge falling into shade.
+      const below = above ? smoothstep(0.1, 1, u / uCover) : 0;
+      const rimShade = 0.75 * below * below;
       const nA = Math.max(4, Math.ceil(((Math.PI * r * cam.unitPx) / cw) * 1.7));
       const span = Math.PI + 0.3;
       for (let j = 0; j <= nA; j++) {
@@ -339,11 +341,12 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
         const lit = Math.max(0, d);
         // A curve on the light gives a wider range: deep shade on the right, cream on the left.
         // The shadow is softer on the dark side, where there is little light to take away.
+        // Kept short of the top of the ramp: only the lit tips reach the palest tone.
         const b =
-          -0.12 +
-          1.22 * Math.pow(lit, 1.15) +
+          -0.1 +
+          1.0 * Math.pow(lit, 1.2) +
           rimLight * (0.45 + 0.55 * lit) -
-          rimShade * (0.4 + 0.6 * lit) +
+          rimShade * (0.6 + 0.4 * lit) +
           0.26 * clump * (0.35 + lit) +
           0.1 * (tex - 0.5);
         // Snow lines the rim of each tier in broken drifts (thicker where the drift is deep) and
@@ -379,14 +382,14 @@ export function rasterTree(shape: TreeShape, cam: Camera, grid: CellGrid, pal: T
           const gi = Math.floor(depthIn * (pal.snowChars.length - 0.01) + (tex - 0.5) * 0.8);
           char = pal.snowChars[gi < 0 ? 0 : gi >= pal.snowChars.length ? pal.snowChars.length - 1 : gi];
           color = pal.snowShades[Math.floor(si * pal.snowShades.length)];
-          if (si > 0.93 && depthIn > 0.8) glow = 1;
+          if (si > 0.97 && depthIn > 0.8) glow = 1;
         } else {
           const bb = b < 0 ? 0 : b > 0.999 ? 0.999 : b;
           // Neighboring glyphs vary a little around the brightness, like needles.
           const gi = Math.floor(bb * nRamp + (tex - 0.5) * 0.9);
           char = ramp[gi < 0 ? 0 : gi >= nRamp ? nRamp - 1 : gi];
+          // No halo on the foliage itself: the lights, baubles and star are what glow.
           color = shades[Math.floor(bb * nShade)];
-          if (bb > 0.985) glow = 1;
         }
         if (grid.plotAt(cam.sx, cam.sy, cam.depth, char, color, alpha, glow, KIND_TREE)) written++;
       }

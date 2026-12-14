@@ -3,10 +3,11 @@
 import { TreeShape, Vec3 } from './treeLayer';
 
 /**
- * Light colors: gold, coral, sky blue, rose, lilac and warm white, far apart so neighbors never
- * look alike, bright enough to stand out on the tree; no green, which would sink into it.
+ * Light colors: gold, red, blue, magenta, orange and warm white, far apart so neighbors never
+ * look alike, and saturated so they stand out from the foliage instead of melting into its
+ * pale tones; no green, which would sink into it.
  */
-export const LIGHT_PALETTE = ['#FFCF5C', '#FF8A6B', '#86BDFF', '#FFA3D1', '#C3A2FF', '#FFF2D6'] as const;
+export const LIGHT_PALETTE = ['#FFC233', '#FF4F4F', '#4FA8FF', '#FF5CCB', '#FF9A2E', '#FFF2D6'] as const;
 export const LIGHT_TURNS = 5.5;
 /** Bulbs per turn of the string; the wire between two bulbs takes the color of the one before. */
 export const BULBS_PER_TURN = 15;

@@ -692,15 +692,16 @@ export class AsciiRenderer {
     if (pal) return pal;
     const a = this.atlas;
     const { inner, outer } = COLOR_THEMES[theme];
-    // Five anchors: a cool shadow sinking into the night, the deep tone, the middle green, the
-    // theme's light color, and a warm pale highlight; most of the tree sits in the middle three.
+    // Five anchors: a cool shadow sinking into the night, the deep tone, a rich middle tone, a
+    // lighter tone short of the theme's pale color, and a highlight only slightly warmed; most of
+    // the tree sits in the deep and middle tones, so it reads as foliage, not as a pale glare.
     // The middle tones are pushed a little more vivid: a plain mix of the two turns grayish.
     const anchors = [
-      mixHex(saturateHex(inner, 1.2), SKY_HORIZON, 0.4),
-      saturateHex(inner, 1.25),
-      saturateHex(mixHex(inner, outer, 0.45), 1.35),
-      saturateHex(outer, 1.08),
-      mixHex(outer, '#F6F2DA', 0.5),
+      mixHex(saturateHex(inner, 1.2), SKY_HORIZON, 0.45),
+      saturateHex(inner, 1.3),
+      saturateHex(mixHex(inner, outer, 0.35), 1.4),
+      saturateHex(mixHex(inner, outer, 0.68), 1.2),
+      mixHex(outer, '#F6F2DA', 0.15),
     ];
     const shades: number[] = [];
     for (let i = 0; i < TREE_SHADE_LEVELS; i++) {
@@ -1302,7 +1303,7 @@ export class AsciiRenderer {
       const twinkle = Math.sin(this.elapsed * 1.3 + b * 2.71) > 0.95 - 0.3 * sp;
       const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.2 + b * 2.39);
       const bulbAlpha = 1 - 0.45 * sp * (1 - pulse);
-      const bulbGlow = sp > 0.5 && pulse > 0.75 ? 2 : 1;
+      const bulbGlow = sp > 0.5 && pulse > 0.75 ? 3 : 2;
       const color = colors[b % colors.length];
       const c0 = Math.floor(cam.sx / grid.cw);
       const r0 = Math.floor(cam.sy / grid.ch);
@@ -1815,10 +1816,10 @@ export class AsciiRenderer {
     s.drawImage(this.bloom, 0, 0, this.bloomSmall.width, this.bloomSmall.height);
     const ctx = this.ctx;
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.15;
+    ctx.globalAlpha = 0.1;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.bloom, 0, 0, this.canvas.width, this.canvas.height);
-    ctx.globalAlpha = 0.18;
+    ctx.globalAlpha = 0.13;
     ctx.drawImage(this.bloomSmall, 0, 0, this.canvas.width, this.canvas.height);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;

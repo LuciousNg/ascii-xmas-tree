@@ -161,14 +161,14 @@ describe('character grid', () => {
     expect(grid.plot(3, 4, 600, 2, 2, 1, 0, KIND_OTHER)).toBe(true);
   });
 
-  it('keeps rows readable: about 5.2 px a row, 110 to 165 rows', () => {
-    expect(gridRows(560)).toBe(110);
-    expect(gridRows(720)).toBe(138);
-    expect(gridRows(1080)).toBe(165);
-    expect(gridRows(2160)).toBe(165);
+  it('keeps rows readable: about 5.8 px a row, 100 to 150 rows', () => {
+    expect(gridRows(560)).toBe(100);
+    expect(gridRows(720)).toBe(124);
+    expect(gridRows(1080)).toBe(150);
+    expect(gridRows(2160)).toBe(150);
   });
 
-  it('draws the tree with 5,500-10,000 cells at full quality, the floor below that', () => {
+  it('draws the tree with 4,500-8,500 cells at full quality, the floor below that', () => {
     for (const [w, h] of [
       [1280, 720],
       [1920, 1080],
@@ -176,8 +176,8 @@ describe('character grid', () => {
       const { cam, grid } = view(w, h);
       rasterTree(buildTree(), cam, grid, PALETTE, { growth: 1, presence: 1 });
       const cells = grid.count(KIND_TREE);
-      expect(cells).toBeGreaterThanOrEqual(5500);
-      expect(cells).toBeLessThanOrEqual(10000);
+      expect(cells).toBeGreaterThanOrEqual(4500);
+      expect(cells).toBeLessThanOrEqual(8500);
       expect(TREE_CELLS_FLOOR).toBeLessThan(cells);
     }
   });
